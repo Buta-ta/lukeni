@@ -646,13 +646,13 @@ export const parseContentSegments = (
       if (media.type === "image") {
         const wrapClass =
           media.layout === "full-bleed"
-            ? "my-10 -mx-4 md:-mx-20 lg:-mx-40"
+            ? "my-12 -mx-4 md:-mx-12 lg:-mx-24"
             : media.layout === "wide"
-              ? "my-10 -mx-4 md:-mx-8 lg:-mx-16"
-              : "my-8";
-        block = `<figure class="${wrapClass} rounded-2xl overflow-hidden border border-[#0466c8]/20">
-          <img src="${media.url}" alt="${media.alt || media.caption || ""}" class="w-full object-cover" loading="lazy" />
-          ${media.caption ? `<figcaption class="px-4 py-3 text-center text-xs text-[#90e0ef]/50 italic bg-[#001233]/40">${media.caption}</figcaption>` : ""}
+              ? "my-10 -mx-2 md:-mx-8 lg:-mx-14"
+              : "my-8 -mx-1 md:-mx-4 lg:-mx-8";
+        block = `<figure class="${wrapClass} rounded-2xl overflow-hidden border border-[#0466c8]/20 bg-[#000d1a]">
+          <img src="${media.url}" alt="${media.alt || media.caption || ""}" class="w-full max-h-[72vh] object-contain mx-auto bg-[#000814]" loading="lazy" />
+          ${media.caption ? `<figcaption class="px-5 py-3 text-center text-xs text-[#90e0ef]/60 italic bg-[#001233]/50 border-t border-[#0466c8]/15">${media.caption}</figcaption>` : ""}
         </figure>`;
       } else if (media.type === "video") {
         block = `<figure class="my-8">
@@ -2618,30 +2618,30 @@ export const TableOfContents = ({
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: 0.4 }}
-      className="mb-10 rounded-2xl border border-[#0466c8]/15 overflow-hidden"
-      style={{ backgroundColor: "rgba(0,13,26,0.8)" }}
+      className="mb-10 rounded-2xl border border-[#0466c8]/20 overflow-hidden backdrop-blur-md"
+      style={{ backgroundColor: "rgba(0,13,26,0.65)" }}
     >
       {/* Header */}
       <button
         onClick={() => setIsOpen((p) => !p)}
-        className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#0466c8]/5 transition-colors"
+        className="w-full flex items-center justify-between px-5 py-3.5 hover:bg-[#0466c8]/5 transition-colors"
       >
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           <ScrollText size={14} className="text-[#0466c8]" />
-          <span className="text-white font-bold text-sm uppercase tracking-widest text-[10px]">
-            {lang === "fr" ? "Sommaire" : "Contents"}
+          <span className="text-white font-bold uppercase tracking-widest text-[10px]">
+            {lang === "fr" ? "Sommaire de l'enquête" : "Story Contents"}
           </span>
           <span className="px-2 py-0.5 bg-[#0466c8]/20 text-[#90e0ef] text-[9px] rounded-full">
-            {headings.length}
+            {headings.length} {lang === "fr" ? "chapitres" : "chapters"}
           </span>
         </div>
         <ChevronRight
           size={14}
-          className={`text-[#0466c8]/40 transition-transform ${isOpen ? "rotate-90" : ""}`}
+          className={`text-[#0466c8]/60 transition-transform ${isOpen ? "rotate-90" : ""}`}
         />
       </button>
 
-      {/* Liste */}
+      {/* Liste en 2 colonnes sur desktop pour profiter de la largeur Magazine */}
       <AnimatePresence>
         {isOpen && (
           <motion.div
@@ -2651,15 +2651,15 @@ export const TableOfContents = ({
             transition={{ duration: 0.25 }}
             className="overflow-hidden"
           >
-            <div className="px-5 pb-4 space-y-1 border-t border-[#0466c8]/10">
+            <div className="px-5 py-3.5 grid grid-cols-1 md:grid-cols-2 gap-1.5 border-t border-[#0466c8]/10">
               {headings.map((h, i) => (
                 <button
                   key={i}
                   onClick={() => scrollToHeading(h.text)}
-                  className={`w-full text-left flex items-center gap-2 py-2 px-3 rounded-lg transition-all text-sm group ${activeId === h.text
+                  className={`w-full text-left flex items-center gap-2.5 py-2 px-3 rounded-lg transition-all text-sm group ${activeId === h.text
                     ? "bg-[#0466c8]/20 text-white border border-[#0466c8]/30"
                     : "text-zinc-300 hover:text-white hover:bg-white/5 border border-transparent"
-                    } ${h.level === 3 ? "ml-4 text-[13px]" : "font-medium"}`}
+                    } ${h.level === 3 ? "md:pl-5 text-[13px]" : "font-medium"}`}
                 >
                   <span
                     className={`flex-shrink-0 font-mono text-[10px] font-bold ${h.level === 2 ? "text-[#D4AF37]" : "text-zinc-500"
@@ -3876,33 +3876,46 @@ export const ArticleView = ({
     return () => clearTimeout(timer);
   }, [sidebarSearchTerm, applyHighlights, clearHighlights]);
 
-  // Intercepter Ctrl+F
+  // Intercepter Ctrl+F pour ouvrir la barre de recherche discrète dans l'article
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'f') {
         e.preventDefault();
-        const input = document.getElementById('sidebar-search-input') as HTMLInputElement;
-        if (input) input.focus();
+        setIsSearchDrawerOpen(true);
+        setTimeout(() => {
+          const input = document.getElementById('sidebar-search-input') as HTMLInputElement;
+          if (input) input.focus();
+        }, 50);
       }
       if (e.key === 'Escape') {
         setSidebarSearchTerm('');
         clearHighlights();
+        setIsSearchDrawerOpen(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [clearHighlights]);
 
-  // Articles recommandés (même catégorie, hors article courant)
+  // Articles recommandés : priorité même catégorie, puis fallback dernières enquêtes pour ne jamais laisser la section vide
   const recommendedArticles = useMemo(() => {
-    return feedItems
-      .filter(a =>
+    const sameCat = feedItems.filter(
+      (a) =>
         a.id !== article.id &&
         a.category_id === article.category_id &&
-        a.itemType === 'article'
-      )
-      .slice(0, 4);
+        a.itemType === "article",
+    );
+    if (sameCat.length >= 3) return sameCat.slice(0, 4);
+    const others = feedItems.filter(
+      (a) =>
+        a.id !== article.id &&
+        a.category_id !== article.category_id &&
+        a.itemType === "article",
+    );
+    return [...sameCat, ...others].slice(0, 4);
   }, [feedItems, article.id, article.category_id]);
+
+  const [isSearchDrawerOpen, setIsSearchDrawerOpen] = useState(false);
 
   const prevMousePos = useRef(mousePos);
   if (prevMousePos.current.x !== mousePos.x || prevMousePos.current.y !== mousePos.y) {
@@ -4097,8 +4110,8 @@ export const ArticleView = ({
     >
       <ReadingProgressBar />
 
-      {/* COVER */}
-      <div className="relative h-[50vh] min-h-[400px] overflow-hidden -mx-4 md:-mx-6 bg-[#000814]">
+      {/* COVER MAGAZINE GRAND FORMAT */}
+      <div className="relative h-[54vh] min-h-[420px] max-h-[620px] overflow-hidden -mx-4 md:-mx-6 rounded-none md:rounded-b-3xl bg-[#000814]">
         {article.cover_type === "video_loop" && article.cover_video_url ? (
           <motion.video
             src={article.cover_video_url}
@@ -4143,176 +4156,253 @@ export const ArticleView = ({
         <div className="absolute inset-0 bg-gradient-to-t from-[#000814] via-[#000814]/60 to-[#000814]/10" />
         <div className="absolute inset-0 bg-gradient-to-b from-[#000814]/20 to-transparent" />
 
-        <div className="absolute bottom-0 left-0 right-0 px-6 md:px-12 pb-10 pointer-events-none">
-          <div className="flex flex-wrap items-center gap-3 mb-5">
-            <motion.span
-              className="flex items-center gap-2 text-[8px] font-black uppercase tracking-[0.3em] border px-4 py-2 rounded-full backdrop-blur-sm"
-              style={{
-                color: starColor,
-                borderColor: `${starColor}50`,
-                backgroundColor: `${starColor}15`,
-              }}
-              animate={{
-                boxShadow: [
-                  `0 0 10px ${starColor}20`,
-                  `0 0 20px ${starColor}40`,
-                  `0 0 10px ${starColor}20`,
-                ],
-              }}
-              transition={{ duration: 3, repeat: Infinity }}
+        <div className="absolute bottom-0 left-0 right-0 pb-10 pointer-events-none">
+          <div className="max-w-[900px] mx-auto px-4 md:px-6">
+            <div className="flex flex-wrap items-center gap-3 mb-5">
+              <motion.span
+                className="flex items-center gap-2 text-[8px] font-black uppercase tracking-[0.3em] border px-4 py-2 rounded-full backdrop-blur-sm"
+                style={{
+                  color: starColor,
+                  borderColor: `${starColor}50`,
+                  backgroundColor: `${starColor}15`,
+                }}
+                animate={{
+                  boxShadow: [
+                    `0 0 10px ${starColor}20`,
+                    `0 0 20px ${starColor}40`,
+                    `0 0 10px ${starColor}20`,
+                  ],
+                }}
+                transition={{ duration: 3, repeat: Infinity }}
+              >
+                <motion.div
+                  className="w-1.5 h-1.5 rounded-full"
+                  style={{ backgroundColor: starColor }}
+                  animate={{ scale: [1, 1.5, 1] }}
+                  transition={{ duration: 1.5, repeat: Infinity }}
+                />
+                {cat}
+              </motion.span>
+              {isAudio && (
+                <span className="px-3 py-1.5 bg-[#001233]/80 text-[#90e0ef] text-[8px] font-bold uppercase rounded-full border border-[#0466c8]/30 flex items-center gap-1">
+                  <Radio size={8} /> {lang === "fr" ? "Podcast" : "Podcast"}
+                </span>
+              )}
+            </div>
+            <motion.h1
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.3, duration: 0.8 }}
+              className="text-3xl md:text-5xl lg:text-6xl font-serif italic text-white leading-tight mb-5 drop-shadow-[0_2px_20px_rgba(0,0,0,0.8)] pointer-events-auto"
+              style={{ textShadow: "0 0 60px #0466c820" }}
             >
-              <motion.div
-                className="w-1.5 h-1.5 rounded-full"
-                style={{ backgroundColor: starColor }}
-                animate={{ scale: [1, 1.5, 1] }}
-                transition={{ duration: 1.5, repeat: Infinity }}
-              />
-              {cat}
-            </motion.span>
-            {isAudio && (
-              <span className="px-3 py-1.5 bg-[#001233]/80 text-[#90e0ef] text-[8px] font-bold uppercase rounded-full border border-[#0466c8]/30 flex items-center gap-1">
-                <Radio size={8} /> {lang === "fr" ? "Podcast" : "Podcast"}
-              </span>
-            )}
+              {title}
+            </motion.h1>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ delay: 0.5 }}
+              className="flex flex-wrap items-center gap-4 text-[#90e0ef]/60 text-[10px] uppercase font-bold tracking-widest pointer-events-auto"
+            >
+              {article.author_or_source && (
+                <span className="flex items-center gap-1.5">
+                  <User size={10} className="text-[#0466c8]" />{" "}
+                  {article.author_or_source}
+                </span>
+              )}
+              {(article.location_city || article.location_country) && (
+                <span className="flex items-center gap-1.5">
+                  <MapPin size={10} className="text-[#0466c8]" />{" "}
+                  {[article.location_country, article.location_city].filter(Boolean).join(" • ")}
+                </span>
+              )}
+              {!isArchive && (
+                <span className="flex items-center gap-1.5">
+                  <Clock size={10} className="text-[#0466c8]" />{" "}
+                  {readTime} min
+                </span>
+              )}
+            </motion.div>
           </div>
-          <motion.h1
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.3, duration: 0.8 }}
-            className="text-3xl md:text-5xl lg:text-6xl font-serif italic text-white leading-tight max-w-3xl mb-5 drop-shadow-[0_2px_20px_rgba(0,0,0,0.8)] pointer-events-auto"
-            style={{ textShadow: "0 0 60px #0466c820" }}
-          >
-            {title}
-          </motion.h1>
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.5 }}
-            className="flex flex-wrap items-center gap-4 text-[#90e0ef]/40 text-[9px] uppercase font-bold tracking-widest pointer-events-auto"
-          >
-            {article.author_or_source && (
-              <span className="flex items-center gap-1.5">
-                <User size={9} className="text-[#0466c8]" />{" "}
-                {article.author_or_source}
-              </span>
-            )}
-            {article.location_city && (
-              <span className="flex items-center gap-1.5">
-                <MapPin size={9} className="text-[#0466c8]" />{" "}
-                {article.location_city}
-                {article.location_country ? `, ${article.location_country}` : ""}
-              </span>
-            )}
-          </motion.div>
         </div>
       </div>
 
-      {/* LAYOUT 3 COLONNES */}
-      <div className="relative mt-10 mb-20">
-        <div className="max-w-7xl mx-auto px-4 md:px-6">
-          <div className="xl:grid xl:grid-cols-[1fr_minmax(0,680px)_320px] xl:gap-8">
+      {/* LAYOUT LONGFORM / MAGAZINE PLEIN AXE (OPTION 2) */}
+      <div className="relative mt-10 mb-24">
+        <div className="max-w-[900px] mx-auto px-4 md:px-6">
+          <div
+            ref={articleBodyRef}
+            className="min-w-0 press-article-container"
+            style={{
+              fontFamily: `'${article.font_family || 'Merriweather'}', serif`,
+              fontSize: fontSizeMap[article.font_size || 'normal'],
+            } as React.CSSProperties}
+          >
+            <style>{`
+              .press-article-container * {
+                font-family: inherit !important;
+              }
+              .press-article-container p,
+              .press-article-container li,
+              .press-article-container blockquote,
+              .press-article-container td,
+              .press-article-container th,
+              .press-article-container span {
+                font-family: inherit !important;
+                font-size: inherit !important;
+                line-height: 1.85 !important;
+              }
+            `}</style>
 
-            {/* Colonne gauche — Sidebar Gauche (Sondages / Quiz) */}
-            <div className="hidden xl:block">
-              <div className="sticky top-24 space-y-6 w-[280px] ml-auto max-h-[calc(100vh-120px)] overflow-y-auto scrollbar-hide">
-                {/* Rendu des sondages à gauche */}
-                {activePolls
-                  .filter(p => p.placements?.includes('left_sidebar') && (p.article_id === article.id || !p.article_id))
-                  .map(poll => (
-                    <PollWidget key={poll.id} poll={poll} lang={lang} onVote={handleVotePoll} />
-                  ))
-                }
+            {/* BYLINE AUTEUR */}
+            <AuthorByline article={article} lang={lang} />
 
-                {/* Rendu des quiz à gauche */}
-                {activeQuizzes
-                  .filter(q => q.placements?.includes('left_sidebar') && (q.article_id === article.id || !q.article_id))
-                  .map(quiz => (
-                    <QuizWidget key={quiz.id} quiz={quiz} questions={quizQuestions} lang={lang} onSubmitScore={handleQuizSubmitScore} />
-                  ))
-                }
-              </div>
-            </div>
+            {/* SOMMAIRE ÉDITORIAL */}
+            {content && content.includes("##") && (
+              <TableOfContents content={content} lang={lang} />
+            )}
 
-            {/* Colonne centrale — corps de l'article */}
-            <div
-              ref={articleBodyRef}
-              className="min-w-0 press-article-container"
-              style={{
-                fontFamily: `'${article.font_family || 'Merriweather'}', serif`,
-                fontSize: fontSizeMap[article.font_size || 'normal'],
-              } as React.CSSProperties}
+            {/* ACTION BUTTONS + RECHERCHE DANS L'ARTICLE + S'ABONNER */}
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.4 }}
+              className="flex flex-wrap items-center gap-3 mb-8 pb-6 border-b border-[#0466c8]/20"
             >
-              <style>{`
-                .press-article-container * {
-                  font-family: inherit !important;
-                }
-                .press-article-container p,
-                .press-article-container li,
-                .press-article-container blockquote,
-                .press-article-container td,
-                .press-article-container th,
-                .press-article-container span {
-                  font-family: inherit !important;
-                  font-size: inherit !important;
-                  line-height: 1.8 !important;
-                }
-              `}</style>
-
-              {/* BYLINE AUTEUR */}
-              <AuthorByline article={article} lang={lang} />
-
-              {/* SOMMAIRE */}
-              {content && content.includes("##") && (
-                <TableOfContents content={content} lang={lang} />
-              )}
-
-              {/* ACTION BUTTONS */}
-              <motion.div
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.4 }}
-                className="flex flex-wrap items-center gap-3 mb-10 pb-8 border-b border-[#0466c8]/20"
-              >
-                {(article.reading_audio_url || isAudio) && (
-                  <motion.button
-                    whileHover={{ scale: 1.05 }}
-                    whileTap={{ scale: 0.95 }}
-                    onClick={toggleAudio}
-                    className={`flex items-center gap-2 px-5 py-3 rounded-xl text-xs font-bold uppercase tracking-wider transition-all border ${isPlaying
-                      ? "bg-[#0466c8] text-white border-[#0466c8]"
-                      : "bg-[#001233] text-[#90e0ef] border-[#0466c8]/30 hover:bg-[#0466c8] hover:text-white"
-                      }`}
-                  >
-                    {isPlaying ? <Pause size={14} /> : <Play size={14} />}
-                    {isAudio
-                      ? lang === "fr" ? "Écouter" : "Listen"
-                      : lang === "fr" ? "Lecture vocale" : "Voice reading"}
-                  </motion.button>
-                )}
-
+              {(article.reading_audio_url || isAudio) && (
                 <motion.button
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.95 }}
-                  onClick={toggleTTS}
-                  className={`flex items-center gap-2 px-5 py-3 rounded-xl text-xs font-bold uppercase tracking-wider transition-all border ${isSpeaking
-                    ? "bg-[#023e8a] text-[#90e0ef] border-[#0466c8]"
-                    : "bg-[#000d1a] border-[#0466c8]/20 text-[#90e0ef]/40 hover:text-[#90e0ef] hover:border-[#0466c8]/40"
+                  onClick={toggleAudio}
+                  className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-all border ${isPlaying
+                    ? "bg-[#0466c8] text-white border-[#0466c8]"
+                    : "bg-[#001233] text-[#90e0ef] border-[#0466c8]/30 hover:bg-[#0466c8] hover:text-white"
                     }`}
                 >
-                  {isSpeaking ? <VolumeX size={14} /> : <Volume2 size={14} />}
-                  {lang === "fr" ? "Lire" : "Read"}
-                  {isSpeaking && (
-                    <span className="flex items-end gap-0.5 h-4">
-                      <span className="w-0.5 h-1 bg-[#90e0ef] rounded-full animate-bounce" />
-                      <span className="w-0.5 h-3 bg-[#90e0ef] rounded-full animate-bounce" style={{ animationDelay: "0.1s" }} />
-                      <span className="w-0.5 h-2 bg-[#90e0ef] rounded-full animate-bounce" style={{ animationDelay: "0.2s" }} />
-                    </span>
-                  )}
+                  {isPlaying ? <Pause size={14} /> : <Play size={14} />}
+                  {isAudio
+                    ? lang === "fr" ? "Écouter" : "Listen"
+                    : lang === "fr" ? "Lecture vocale" : "Voice reading"}
                 </motion.button>
+              )}
 
-                <FavoriteButton itemType="press" itemId={article.id} size={14} />
-                <ShareButton article={article} lang={lang} />
-              </motion.div>
+              <motion.button
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+                onClick={toggleTTS}
+                className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-all border ${isSpeaking
+                  ? "bg-[#023e8a] text-[#90e0ef] border-[#0466c8]"
+                  : "bg-[#000d1a] border-[#0466c8]/20 text-[#90e0ef]/50 hover:text-[#90e0ef] hover:border-[#0466c8]/40"
+                  }`}
+              >
+                {isSpeaking ? <VolumeX size={14} /> : <Volume2 size={14} />}
+                {lang === "fr" ? "Lire" : "Read"}
+                {isSpeaking && (
+                  <span className="flex items-end gap-0.5 h-4">
+                    <span className="w-0.5 h-1 bg-[#90e0ef] rounded-full animate-bounce" />
+                    <span className="w-0.5 h-3 bg-[#90e0ef] rounded-full animate-bounce" style={{ animationDelay: "0.1s" }} />
+                    <span className="w-0.5 h-2 bg-[#90e0ef] rounded-full animate-bounce" style={{ animationDelay: "0.2s" }} />
+                  </span>
+                )}
+              </motion.button>
+
+              <FavoriteButton itemType="press" itemId={article.id} size={14} />
+              <ShareButton article={article} lang={lang} />
+
+              <div className="flex items-center gap-2 ml-auto">
+                <button
+                  onClick={() => {
+                    setIsSearchDrawerOpen((v) => !v);
+                    setTimeout(() => {
+                      const el = document.getElementById("sidebar-search-input") as HTMLInputElement;
+                      if (el) el.focus();
+                    }, 50);
+                  }}
+                  className={`flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all border ${
+                    isSearchDrawerOpen || sidebarSearchTerm
+                      ? "bg-[#0466c8]/20 text-[#90e0ef] border-[#0466c8]/50"
+                      : "bg-[#000d1a] text-[#90e0ef]/50 border-[#0466c8]/20 hover:text-[#90e0ef]"
+                  }`}
+                  title="Ctrl+F"
+                >
+                  <Search size={13} />
+                  <span className="hidden sm:inline">{lang === "fr" ? "Chercher" : "Find"}</span>
+                </button>
+
+                <button
+                  onClick={() => setIsNewsletterOpenSidebar(true)}
+                  className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider bg-[#0466c8]/15 hover:bg-[#0466c8] text-[#90e0ef] hover:text-white border border-[#0466c8]/30 transition-all"
+                >
+                  <Bell size={13} />
+                  <span className="hidden sm:inline">{lang === "fr" ? "S'abonner" : "Subscribe"}</span>
+                </button>
+              </div>
+            </motion.div>
+
+            {/* BARRE DE RECHERCHE INTERNE DISCRÈTE (OUVERTE AU CLIC OU CTRL+F) */}
+            <AnimatePresence>
+              {isSearchDrawerOpen && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  exit={{ opacity: 0, height: 0 }}
+                  className="overflow-hidden mb-8"
+                >
+                  <div className="flex flex-wrap items-center gap-3 p-3.5 rounded-2xl bg-[#000d1a] border border-[#0466c8]/25">
+                    <Search size={14} className="text-[#0466c8] ml-1" />
+                    <input
+                      id="sidebar-search-input"
+                      type="text"
+                      value={sidebarSearchTerm}
+                      onChange={(e) => setSidebarSearchTerm(e.target.value)}
+                      placeholder={
+                        lang === "fr"
+                          ? "Rechercher un mot ou un chiffre dans cette enquête..."
+                          : "Find a word or figure in this story..."
+                      }
+                      className="flex-1 min-w-[180px] bg-transparent text-white text-sm placeholder:text-[#90e0ef]/30 focus:outline-none font-sans"
+                    />
+                    {sidebarSearchTerm.trim().length >= 2 && (
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-mono text-[#90e0ef]/60">
+                          {searchMatches === 0
+                            ? lang === "fr"
+                              ? "0 résultat"
+                              : "0 results"
+                            : `${searchCurrentMatch} / ${searchMatches}`}
+                        </span>
+                        {searchMatches > 0 && (
+                          <div className="flex gap-1">
+                            <button
+                              onClick={goToPrevMatch}
+                              className="w-7 h-7 rounded-lg bg-[#0466c8]/15 hover:bg-[#0466c8]/35 text-[#90e0ef] flex items-center justify-center"
+                            >
+                              <ChevronLeft size={13} />
+                            </button>
+                            <button
+                              onClick={goToNextMatch}
+                              className="w-7 h-7 rounded-lg bg-[#0466c8]/15 hover:bg-[#0466c8]/35 text-[#90e0ef] flex items-center justify-center"
+                            >
+                              <ChevronRight size={13} />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    <button
+                      onClick={() => {
+                        setSidebarSearchTerm("");
+                        clearHighlights();
+                        setIsSearchDrawerOpen(false);
+                      }}
+                      className="p-1.5 text-[#90e0ef]/40 hover:text-white"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
               {/* AUDIO PLAYER */}
               {isAudio && article.audio_content_url && (
@@ -4599,47 +4689,107 @@ export const ArticleView = ({
                 </motion.section>
               )}
 
+              {/* SONDAGES & QUIZ INTERACTIFS DE FIN D'ENQUÊTE (SI CONFIGURÉS SUR CET ARTICLE) */}
+              {(activePolls.some(
+                (p) =>
+                  (p.placements?.includes("left_sidebar") ||
+                    p.placements?.includes("right_sidebar")) &&
+                  (p.article_id === article.id || !p.article_id),
+              ) ||
+                activeQuizzes.some(
+                  (q) =>
+                    (q.placements?.includes("left_sidebar") ||
+                      q.placements?.includes("right_sidebar")) &&
+                    (q.article_id === article.id || !q.article_id),
+                )) && (
+                <section className="mb-12 pt-8 border-t border-[#0466c8]/20 grid grid-cols-1 md:grid-cols-2 gap-6 font-sans">
+                  {activePolls
+                    .filter(
+                      (p) =>
+                        (p.placements?.includes("left_sidebar") ||
+                          p.placements?.includes("right_sidebar")) &&
+                        (p.article_id === article.id || !p.article_id),
+                    )
+                    .map((poll) => (
+                      <PollWidget
+                        key={poll.id}
+                        poll={poll}
+                        lang={lang}
+                        onVote={handleVotePoll}
+                      />
+                    ))}
+                  {activeQuizzes
+                    .filter(
+                      (q) =>
+                        (q.placements?.includes("left_sidebar") ||
+                          q.placements?.includes("right_sidebar")) &&
+                        (q.article_id === article.id || !q.article_id),
+                    )
+                    .map((quiz) => (
+                      <QuizWidget
+                        key={quiz.id}
+                        quiz={quiz}
+                        questions={quizQuestions}
+                        lang={lang}
+                        onSubmitScore={handleQuizSubmitScore}
+                      />
+                    ))}
+                </section>
+              )}
+
+              {/* À LIRE ENSUITE — RECOMMANDATIONS ÉDITORIALES GRAND FORMAT */}
+              {(!article.related_articles_ids || article.related_articles_ids.length === 0) &&
+                recommendedArticles.length > 0 && (
+                  <motion.section
+                    initial={{ opacity: 0, y: 20 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true }}
+                    className="mb-12 pt-8 border-t border-[#0466c8]/20 font-sans"
+                  >
+                    <h3 className="flex items-center gap-2 text-base font-bold text-white mb-6">
+                      <TrendingUp size={16} className="text-[#0466c8]" />
+                      {lang === "fr" ? "À lire ensuite sur Lukeni Presse" : "Read next on Lukeni Press"}
+                    </h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {recommendedArticles.map((a, i) => {
+                        const relTitle = lang === "fr" ? a.title_fr : a.title_en;
+                        const relCat = lang === "fr" ? a.category_name_fr : a.category_name_en;
+                        const color = a.category_color || "#0466c8";
+                        const thumb = getThumbnailUrl(a.cover_url, a.format);
+                        return (
+                          <motion.div
+                            key={a.id}
+                            initial={{ opacity: 0, y: 10 }}
+                            whileInView={{ opacity: 1, y: 0 }}
+                            viewport={{ once: true }}
+                            transition={{ delay: i * 0.08 }}
+                            onClick={() => {
+                              window.scrollTo({ top: 0, behavior: "smooth" });
+                              window.dispatchEvent(new CustomEvent("lukeni:select-article", { detail: a }));
+                            }}
+                            className="flex gap-3.5 p-4 bg-[#000d1a] border border-[#0466c8]/15 rounded-2xl hover:border-[#0466c8]/40 transition-all group cursor-pointer"
+                          >
+                            {thumb && (
+                              <div className="w-24 h-20 rounded-xl overflow-hidden flex-shrink-0 border border-[#0466c8]/15">
+                                <img src={thumb} alt={relTitle} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                              </div>
+                            )}
+                            <div className="flex-1 min-w-0">
+                              <span className="text-[9px] font-black uppercase tracking-wider" style={{ color }}>{relCat}</span>
+                              <p className="text-white font-serif font-medium text-sm group-hover:text-[#90e0ef] line-clamp-2 transition-colors mt-1">{relTitle}</p>
+                              <div className="flex items-center gap-2 mt-2 text-[10px] text-[#90e0ef]/40">
+                                <Clock size={10} /> {resolveReadingTime(a.reading_time_minutes, a.content_fr, a.content_en)} min
+                              </div>
+                            </div>
+                          </motion.div>
+                        );
+                      })}
+                    </div>
+                  </motion.section>
+                )}
+
               {/* COMMENTAIRES */}
               <CommentsSection articleId={article.id} lang={lang} user={user} userProfile={userProfile} />
-            </div>
-
-            {/* Colonne droite — Sidebar sticky (desktop uniquement) */}
-            <div className="hidden xl:block">
-              <div className="sticky top-24 space-y-6 max-h-[calc(100vh-120px)] overflow-y-auto scrollbar-hide">
-                {/* Rendu des sondages à droite */}
-                {activePolls
-                  .filter(p => p.placements?.includes('right_sidebar') && (p.article_id === article.id || !p.article_id))
-                  .map(poll => (
-                    <PollWidget key={poll.id} poll={poll} lang={lang} onVote={handleVotePoll} />
-                  ))
-                }
-
-                {/* Rendu des quiz à droite */}
-                {activeQuizzes
-                  .filter(q => q.placements?.includes('right_sidebar') && (q.article_id === article.id || !q.article_id))
-                  .map(quiz => (
-                    <QuizWidget key={quiz.id} quiz={quiz} questions={quizQuestions} lang={lang} onSubmitScore={handleQuizSubmitScore} />
-                  ))
-                }
-
-                <ArticleSidebar
-                  sidebarSearchTerm={sidebarSearchTerm}
-                  setSidebarSearchTerm={setSidebarSearchTerm}
-                  searchMatches={searchMatches}
-                  searchCurrentMatch={searchCurrentMatch}
-                  goToNextMatch={goToNextMatch}
-                  goToPrevMatch={goToPrevMatch}
-                  clearHighlights={clearHighlights}
-                  announcements={announcements}
-                  recommendedArticles={recommendedArticles}
-                  lang={lang}
-                  onSelect={(a) => window.dispatchEvent(new CustomEvent("lukeni:select-article", { detail: a }))}
-                  onOpenNewsletter={() => setIsNewsletterOpenSidebar(true)}
-                  accentColor={starColor}
-                />
-              </div>
-            </div>
-
           </div>
         </div>
       </div>
