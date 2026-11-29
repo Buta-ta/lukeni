@@ -9,8 +9,11 @@ import {
   Volume2, VolumeX, RotateCcw, Lightbulb,
   BarChart2, ChevronDown, Zap, Shield, Star,
   Bot, Sparkles, Info, X, CheckCircle2,
+  Radio, Eye, MessageSquare, Send, Copy, Check, Users, Play, Plus,
 } from 'lucide-react';
 import Link from 'next/link';
+import { supabase } from '@/lib/supabase';
+import type { GameRoom, GameMessage } from '@/types/game';
 import { useLanguage } from '@/lib/contexts/LanguageContext';
 import { useAwaleSounds } from '@/lib/hooks/useAwaleSounds';
 import { useAwaleGameSettings } from '@/lib/hooks/useAwaleGameSettings';
@@ -635,6 +638,307 @@ export default function RealAwaleGame() {
   const [showMovePreview, setShowMovePreview] = useState(true);
   const [showRestoredBadge, setShowRestoredBadge] = useState(false);
 
+  // ─── SALON LIVE & MODE SPECTATEUR TV (SUPABASE REALTIME) ────
+  const [arenaMode, setArenaMode] = useState<'solo' | 'live'>('solo');
+  const [authUser, setAuthUser] = useState<{ id: string; email?: string } | null>(null);
+  const [liveRooms, setLiveRooms] = useState<GameRoom[]>([]);
+  const [activeRoom, setActiveRoom] = useState<GameRoom | null>(null);
+  const [liveMessages, setLiveMessages] = useState<GameMessage[]>([]);
+  const [chatInput, setChatInput] = useState('');
+  const [roomCodeInput, setRoomCodeInput] = useState('');
+  const [liveError, setLiveError] = useState<string | null>(null);
+  const [liveLoading, setLiveLoading] = useState(false);
+  const [codeCopied, setCodeCopied] = useState(false);
+  const [lastLiveDiffPit, setLastLiveDiffPit] = useState<number | null>(null);
+  const prevLiveBoardRef = useRef<number[] | null>(null);
+
+  const liveRole: 'PLAYER_1' | 'PLAYER_2' | 'SPECTATOR' = useMemo(() => {
+    if (!activeRoom || !authUser) return 'SPECTATOR';
+    if (activeRoom.player1_id === authUser.id) return 'PLAYER_1';
+    if (activeRoom.player2_id === authUser.id) return 'PLAYER_2';
+    return 'SPECTATOR';
+  }, [activeRoom, authUser]);
+
+  const fetchLiveRooms = useCallback(async () => {
+    const { data } = await supabase
+      .from('game_rooms')
+      .select('*')
+      .order('last_move_at', { ascending: false, nullsFirst: false })
+      .order('created_at', { ascending: false })
+      .limit(12);
+    if (data) setLiveRooms(data as GameRoom[]);
+  }, []);
+
+  const openRoomByCodeOrId = useCallback(
+    async (opts: { code?: string; id?: string }) => {
+      setLiveLoading(true);
+      setLiveError(null);
+      try {
+        const query = supabase.from('game_rooms').select('*');
+        const { data, error } = opts.id
+          ? await query.eq('id', opts.id).maybeSingle()
+          : await query.eq('code', String(opts.code || '').toUpperCase().trim()).maybeSingle();
+        if (error || !data) {
+          setLiveError(lang === 'fr' ? 'Salle Awalé introuvable.' : 'Awale room not found.');
+          setLiveLoading(false);
+          return;
+        }
+        prevLiveBoardRef.current = data.board;
+        setActiveRoom(data as GameRoom);
+        setArenaMode('live');
+        if (typeof window !== 'undefined') {
+          window.history.replaceState({}, '', `${window.location.pathname}?room=${data.code}`);
+        }
+      } finally {
+        setLiveLoading(false);
+      }
+    },
+    [lang],
+  );
+
+  // Auth + détection automatique de ?room=CODE dans l'URL
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => {
+      if (data?.user) setAuthUser({ id: data.user.id, email: data.user.email });
+    });
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setAuthUser(session?.user ? { id: session.user.id, email: session.user.email } : null);
+    });
+
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const roomParam = params.get('room');
+      if (roomParam) {
+        openRoomByCodeOrId({ code: roomParam });
+      }
+    }
+    return () => subscription.unsubscribe();
+  }, [openRoomByCodeOrId]);
+
+  // Rafraîchissement Realtime du Lobby des salles actives
+  useEffect(() => {
+    if (arenaMode !== 'live') return;
+    fetchLiveRooms();
+    const lobbyChannel = supabase
+      .channel('awale_lobby_rooms')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'game_rooms' },
+        () => {
+          fetchLiveRooms();
+        },
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(lobbyChannel);
+    };
+  }, [arenaMode, fetchLiveRooms]);
+
+  // Abonnement Realtime au plateau et au chat de la salle active (même sans être connecté !)
+  useEffect(() => {
+    if (!activeRoom?.id) return;
+    const roomId = activeRoom.id;
+
+    supabase
+      .from('game_messages')
+      .select('*')
+      .eq('game_id', roomId)
+      .order('created_at', { ascending: true })
+      .limit(60)
+      .then(({ data }) => {
+        if (data) setLiveMessages(data as GameMessage[]);
+      });
+
+    const roomChannel = supabase
+      .channel(`awale_live_room:${roomId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'game_rooms',
+          filter: `id=eq.${roomId}`,
+        },
+        (payload) => {
+          const updated = payload.new as GameRoom;
+          const prev = prevLiveBoardRef.current;
+          if (prev && Array.isArray(updated.board)) {
+            // Détecter la case vidée lors du coup pour l'illuminer à l'écran !
+            const emptiedIdx = prev.findIndex((cnt, i) => cnt > 0 && updated.board[i] === 0);
+            if (emptiedIdx !== -1) setLastLiveDiffPit(emptiedIdx);
+            sounds.playSeedSow();
+            if (
+              updated.player1_score > (activeRoom?.player1_score || 0) ||
+              updated.player2_score > (activeRoom?.player2_score || 0)
+            ) {
+              sounds.playCapture();
+            }
+          }
+          prevLiveBoardRef.current = updated.board;
+          setActiveRoom(updated);
+        },
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'game_messages',
+          filter: `game_id=eq.${roomId}`,
+        },
+        (payload) => {
+          const msg = payload.new as GameMessage;
+          setLiveMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+        },
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(roomChannel);
+    };
+  }, [activeRoom?.id, sounds]);
+
+  const handleCreateLiveRoom = async () => {
+    if (!authUser) {
+      setLiveError(
+        lang === 'fr'
+          ? 'Connectez-vous pour créer une salle en tant que joueur (ou rejoignez une salle en mode Spectateur sans compte).'
+          : 'Sign in to host a room as a player (or watch any room as Spectator without signing in).',
+      );
+      return;
+    }
+    setLiveLoading(true);
+    setLiveError(null);
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let code = '';
+    for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+    const { data, error } = await supabase
+      .from('game_rooms')
+      .insert({
+        code,
+        status: 'WAITING',
+        player1_id: authUser.id,
+        current_turn: 'PLAYER_1',
+        board: Array(TOTAL_PITS).fill(4),
+        player1_score: 0,
+        player2_score: 0,
+      })
+      .select()
+      .single();
+    setLiveLoading(false);
+    if (error || !data) {
+      setLiveError(error?.message || 'Erreur de création de salle');
+      return;
+    }
+    prevLiveBoardRef.current = data.board;
+    setActiveRoom(data as GameRoom);
+    if (typeof window !== 'undefined') {
+      window.history.replaceState({}, '', `${window.location.pathname}?room=${data.code}`);
+    }
+  };
+
+  const handleJoinAsPlayer2 = async () => {
+    if (!activeRoom) return;
+    if (!authUser) {
+      setLiveError(
+        lang === 'fr'
+          ? 'Connectez-vous à votre compte Lukeni pour prendre le siège du Joueur 2.'
+          : 'Sign in to your Lukeni account to take Player 2 seat.',
+      );
+      return;
+    }
+    const { data, error } = await supabase
+      .from('game_rooms')
+      .update({
+        player2_id: authUser.id,
+        status: 'PLAYING',
+        last_move_at: new Date().toISOString(),
+      })
+      .eq('id', activeRoom.id)
+      .select()
+      .single();
+    if (error) {
+      setLiveError(error.message);
+      return;
+    }
+    if (data) setActiveRoom(data as GameRoom);
+  };
+
+  const handlePlayLivePit = async (pitIndex: number) => {
+    if (!activeRoom || activeRoom.status !== 'PLAYING') return;
+    const isP1 = liveRole === 'PLAYER_1';
+    const isP2 = liveRole === 'PLAYER_2';
+    if (!isP1 && !isP2) return;
+    if ((activeRoom.current_turn === 'PLAYER_1' && !isP1) || (activeRoom.current_turn === 'PLAYER_2' && !isP2)) {
+      return;
+    }
+    if (isP1 && (pitIndex < 0 || pitIndex > 5)) return;
+    if (isP2 && (pitIndex < 6 || pitIndex > 11)) return;
+    if (!activeRoom.board[pitIndex] || activeRoom.board[pitIndex] <= 0) return;
+
+    const { newBoard, capturedSeeds } = simulateMove(activeRoom.board, pitIndex, isP1);
+    let p1Score = (activeRoom.player1_score || 0) + (isP1 ? capturedSeeds : 0);
+    let p2Score = (activeRoom.player2_score || 0) + (!isP1 ? capturedSeeds : 0);
+    const topEmpty = newBoard.slice(0, 6).every((s) => s === 0);
+    const botEmpty = newBoard.slice(6, 12).every((s) => s === 0);
+
+    let nextStatus: GameRoom['status'] = activeRoom.status;
+    let nextWinner: string | null = activeRoom.winner;
+
+    if (topEmpty || botEmpty || p1Score >= WIN_THRESHOLD || p2Score >= WIN_THRESHOLD) {
+      nextStatus = 'FINISHED';
+      if (topEmpty || botEmpty) {
+        p1Score += newBoard.slice(0, 6).reduce((a, b) => a + b, 0);
+        p2Score += newBoard.slice(6, 12).reduce((a, b) => a + b, 0);
+      }
+      if (p1Score > p2Score) nextWinner = activeRoom.player1_id;
+      else if (p2Score > p1Score) nextWinner = activeRoom.player2_id;
+    }
+
+    sounds.playSeedSow();
+    prevLiveBoardRef.current = newBoard;
+    setLastLiveDiffPit(pitIndex);
+
+    const { data } = await supabase
+      .from('game_rooms')
+      .update({
+        board: newBoard,
+        player1_score: p1Score,
+        player2_score: p2Score,
+        current_turn: isP1 ? 'PLAYER_2' : 'PLAYER_1',
+        status: nextStatus,
+        winner: nextWinner,
+        last_move_at: new Date().toISOString(),
+      })
+      .eq('id', activeRoom.id)
+      .select()
+      .single();
+    if (data) setActiveRoom(data as GameRoom);
+  };
+
+  const handleSendLiveChat = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeRoom || !chatInput.trim()) return;
+    if (!authUser) {
+      setLiveError(
+        lang === 'fr'
+          ? 'Connectez-vous pour envoyer un message dans le chat du salon.'
+          : 'Sign in to send a message in room chat.',
+      );
+      return;
+    }
+    const text = chatInput.trim();
+    setChatInput('');
+    await supabase.from('game_messages').insert({
+      game_id: activeRoom.id,
+      user_id: authUser.id,
+      content: text,
+      type: 'text',
+    });
+  };
+
   // Chrono
   const gameStartTime = useRef<number>(Date.now());
   const capturedTimeout = useRef<NodeJS.Timeout | null>(null);
@@ -993,6 +1297,455 @@ export default function RealAwaleGame() {
       {/* ─── BODY ────────────────────────────────────────────── */}
       <main className="flex-1 flex flex-col items-center justify-center px-4 md:px-8 py-6 gap-5 relative z-10">
 
+        {/* ─── SÉLECTEUR DE MODE : SOLO COACH IA vs SALON LIVE / SPECTATEUR TV ─── */}
+        <div className="flex items-center gap-1.5 p-1 rounded-full bg-white/[0.04] border border-white/10 backdrop-blur-md">
+          <button
+            onClick={() => {
+              setArenaMode('solo');
+              if (typeof window !== 'undefined' && window.location.search.includes('room=')) {
+                window.history.replaceState({}, '', window.location.pathname);
+              }
+            }}
+            className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold transition-all ${
+              arenaMode === 'solo'
+                ? 'bg-[#D4AF37] text-black shadow-lg'
+                : 'text-white/60 hover:text-white'
+            }`}
+          >
+            <Cpu size={13} />
+            {lang === 'fr' ? 'Solo vs Coach IA' : 'Solo vs AI Coach'}
+          </button>
+          <button
+            onClick={() => setArenaMode('live')}
+            className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold transition-all ${
+              arenaMode === 'live'
+                ? 'bg-emerald-500 text-black shadow-lg'
+                : 'text-white/60 hover:text-white'
+            }`}
+          >
+            <Radio size={13} className={arenaMode === 'live' ? 'animate-pulse' : 'text-emerald-400'} />
+            {lang === 'fr' ? 'Salon Live & Spectateur TV' : 'Live Arena & Spectator TV'}
+          </button>
+        </div>
+
+        {arenaMode === 'live' ? (
+          <div className="w-full max-w-5xl flex flex-col gap-5">
+            {liveError && (
+              <div className="px-4 py-2.5 rounded-2xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs flex items-center justify-between gap-2">
+                <span>{liveError}</span>
+                <button onClick={() => setLiveError(null)} className="text-red-300 hover:text-white">
+                  <X size={14} />
+                </button>
+              </div>
+            )}
+
+            {!activeRoom ? (
+              /* ─── LOBBY SALON LIVE : REJOINDRE PAR CODE, CRÉER OU REGARDER EN DIRECT ─── */
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {/* Colonne 1 : Rejoindre / Créer */}
+                <div className="bg-[#1a1005]/90 border border-[#3a2511] rounded-3xl p-5 flex flex-col gap-4">
+                  <div>
+                    <p className="text-[#D4AF37] text-xs font-black uppercase tracking-widest flex items-center gap-1.5 mb-1">
+                      <Radio size={13} className="text-emerald-400" />
+                      {lang === 'fr' ? 'Accès Direct par Code' : 'Join by Room Code'}
+                    </p>
+                    <p className="text-white/50 text-xs">
+                      {lang === 'fr'
+                        ? "Entrez un code à 6 caractères pour jouer contre un humain / un Agent IA, ou observer la partie en direct."
+                        : 'Enter a 6-char room code to play or watch live.'}
+                    </p>
+                  </div>
+
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      maxLength={8}
+                      value={roomCodeInput}
+                      onChange={(e) => setRoomCodeInput(e.target.value.toUpperCase())}
+                      placeholder="EX: LK2026"
+                      className="flex-1 bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-sm font-mono uppercase tracking-widest text-white placeholder:text-white/25 focus:outline-none focus:border-[#D4AF37]"
+                    />
+                    <button
+                      onClick={() => roomCodeInput.trim() && openRoomByCodeOrId({ code: roomCodeInput })}
+                      disabled={liveLoading || !roomCodeInput.trim()}
+                      className="px-4 py-2 rounded-xl bg-[#D4AF37] hover:bg-white text-black font-bold text-xs transition-all disabled:opacity-40"
+                    >
+                      {lang === 'fr' ? 'Entrer' : 'Open'}
+                    </button>
+                  </div>
+
+                  <div className="h-px bg-white/10" />
+
+                  <button
+                    onClick={handleCreateLiveRoom}
+                    disabled={liveLoading}
+                    className="w-full py-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-bold text-xs flex items-center justify-center gap-2 transition-all"
+                  >
+                    <Plus size={14} />
+                    {lang === 'fr' ? 'Créer une nouvelle salle Live' : 'Create a new Live Room'}
+                  </button>
+                </div>
+
+                {/* Colonne 2-3 : Liste des Salles Live & Matchs IA en cours */}
+                <div className="md:col-span-2 bg-[#1a1005]/90 border border-[#3a2511] rounded-3xl p-5 flex flex-col gap-3">
+                  <div className="flex items-center justify-between">
+                    <p className="text-white font-serif text-base flex items-center gap-2">
+                      <Eye size={16} className="text-[#D4AF37]" />
+                      {lang === 'fr' ? 'Salles en Direct & Matchs Agents IA' : 'Live Rooms & AI Agent Matches'}
+                    </p>
+                    <button
+                      onClick={fetchLiveRooms}
+                      className="text-[11px] text-[#D4AF37] hover:underline flex items-center gap-1"
+                    >
+                      <RefreshCw size={11} /> {lang === 'fr' ? 'Actualiser' : 'Refresh'}
+                    </button>
+                  </div>
+
+                  {liveRooms.length === 0 ? (
+                    <div className="py-12 text-center text-white/35 text-xs">
+                      {lang === 'fr'
+                        ? 'Aucune salle ouverte pour le moment. Créez-en une ou demandez à votre Agent Arena de lancer un match !'
+                        : 'No active rooms right now. Create one or ask your Arena Agent to start a match!'}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-80 overflow-y-auto pr-1">
+                      {liveRooms.map((r) => {
+                        const st = String(r.status || '').toUpperCase();
+                        const isPlaying = st === 'PLAYING';
+                        const isWaiting = st === 'WAITING';
+                        return (
+                          <button
+                            key={r.id}
+                            onClick={() => openRoomByCodeOrId({ id: r.id })}
+                            className="text-left p-3.5 rounded-2xl bg-black/40 hover:bg-black/65 border border-white/10 hover:border-[#D4AF37]/40 transition-all flex flex-col gap-2 group"
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="font-mono text-xs font-black tracking-widest text-[#D4AF37]">
+                                #{r.code}
+                              </span>
+                              <span
+                                className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full ${
+                                  isPlaying
+                                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                                    : isWaiting
+                                      ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                                      : 'bg-white/10 text-white/50'
+                                }`}
+                              >
+                                {isPlaying
+                                  ? '● EN DIRECT'
+                                  : isWaiting
+                                    ? lang === 'fr'
+                                      ? 'EN ATTENTE J2'
+                                      : 'WAITING P2'
+                                    : lang === 'fr'
+                                      ? 'TERMINÉ'
+                                      : 'FINISHED'}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between text-xs text-white/80">
+                              <span>J1 : {r.player1_score ?? 0} graines</span>
+                              <span className="text-white/30">vs</span>
+                              <span>J2 : {r.player2_score ?? 0} graines</span>
+                            </div>
+                            <div className="flex items-center justify-between text-[10px] text-white/40">
+                              <span className="flex items-center gap-1 group-hover:text-[#D4AF37] transition-colors">
+                                <Eye size={11} />
+                                {isWaiting
+                                  ? lang === 'fr'
+                                    ? 'Rejoindre ou observer'
+                                    : 'Join or spectate'
+                                  : lang === 'fr'
+                                    ? 'Regarder en direct'
+                                    : 'Watch live'}
+                              </span>
+                              <span>→</span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : (
+              /* ─── VUE SALLE ACTIVE : PLATEAU TEMPS RÉEL + CHAT EN DIRECT ─── */
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+                <div className="lg:col-span-2 flex flex-col gap-4">
+                  {/* Barre d'info Salle + Code partageable + Statut rôle */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 bg-[#1a1005]/90 border border-[#3a2511] rounded-2xl px-4 py-3">
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        onClick={() => {
+                          setActiveRoom(null);
+                          if (typeof window !== 'undefined') {
+                            window.history.replaceState({}, '', window.location.pathname);
+                          }
+                        }}
+                        className="text-xs text-white/60 hover:text-white flex items-center gap-1"
+                      >
+                        <ArrowLeft size={13} /> {lang === 'fr' ? 'Lobby' : 'Lobby'}
+                      </button>
+                      <span className="text-white/20">|</span>
+                      <span className="font-mono text-sm font-black tracking-widest text-[#D4AF37]">
+                        SALLE #{activeRoom.code}
+                      </span>
+                      <button
+                        onClick={() => {
+                          const shareUrl =
+                            typeof window !== 'undefined'
+                              ? `${window.location.origin}/jeux/awale?room=${activeRoom.code}`
+                              : activeRoom.code;
+                          navigator.clipboard?.writeText(shareUrl);
+                          setCodeCopied(true);
+                          setTimeout(() => setCodeCopied(false), 2000);
+                        }}
+                        className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-[10px] text-white/70"
+                      >
+                        {codeCopied ? <Check size={11} className="text-emerald-400" /> : <Copy size={11} />}
+                        {codeCopied
+                          ? lang === 'fr'
+                            ? 'Lien copié !'
+                            : 'Copied!'
+                          : lang === 'fr'
+                            ? 'Copier lien TV'
+                            : 'Copy TV link'}
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {liveRole === 'SPECTATOR' ? (
+                        <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-500/20 border border-purple-500/40 text-purple-300 text-[10px] font-black uppercase">
+                          <Eye size={11} />
+                          {lang === 'fr' ? 'Mode Spectateur TV' : 'Spectator TV Mode'}
+                        </span>
+                      ) : (
+                        <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-black uppercase">
+                          <Users size={11} />
+                          {liveRole === 'PLAYER_1' ? 'Vous : Joueur 1 (Sud)' : 'Vous : Joueur 2 (Nord)'}
+                        </span>
+                      )}
+
+                      {String(activeRoom.status).toUpperCase() === 'WAITING' &&
+                        !activeRoom.player2_id &&
+                        liveRole !== 'PLAYER_1' && (
+                          <button
+                            onClick={handleJoinAsPlayer2}
+                            className="px-3 py-1 rounded-full bg-[#D4AF37] hover:bg-white text-black text-[10px] font-black uppercase transition-all"
+                          >
+                            {lang === 'fr' ? 'Prendre le siège J2' : 'Take P2 Seat'}
+                          </button>
+                        )}
+                    </div>
+                  </div>
+
+                  {/* Scores Temps Réel */}
+                  <div className="flex items-center justify-between gap-3">
+                    <ScoreCard
+                      label={liveRole === 'PLAYER_1' ? 'Vous (J1)' : 'Joueur 1 (Sud)'}
+                      subtitle="Cases 1 → 6"
+                      score={activeRoom.player1_score ?? 0}
+                      isActive={
+                        String(activeRoom.status).toUpperCase() === 'PLAYING' &&
+                        activeRoom.current_turn === 'PLAYER_1'
+                      }
+                      isPlayer={true}
+                    />
+
+                    <div className="text-center px-2">
+                      <span className="text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[#D4AF37]">
+                        {String(activeRoom.status).toUpperCase() === 'WAITING'
+                          ? lang === 'fr'
+                            ? 'En attente de J2...'
+                            : 'Waiting for P2...'
+                          : String(activeRoom.status).toUpperCase() === 'FINISHED'
+                            ? lang === 'fr'
+                              ? 'Match terminé'
+                              : 'Match finished'
+                            : activeRoom.current_turn === 'PLAYER_1'
+                              ? lang === 'fr'
+                                ? 'Tour de Joueur 1'
+                                : "Player 1's turn"
+                              : lang === 'fr'
+                                ? 'Tour de Joueur 2'
+                                : "Player 2's turn"}
+                      </span>
+                    </div>
+
+                    <ScoreCard
+                      label={liveRole === 'PLAYER_2' ? 'Vous (J2)' : 'Joueur 2 (Nord)'}
+                      subtitle="Cases 7 → 12"
+                      score={activeRoom.player2_score ?? 0}
+                      isActive={
+                        String(activeRoom.status).toUpperCase() === 'PLAYING' &&
+                        activeRoom.current_turn === 'PLAYER_2'
+                      }
+                      isPlayer={false}
+                    />
+                  </div>
+
+                  {/* Plateau Live synchronisé Supabase Realtime */}
+                  <div
+                    className="bg-[#1a1005] p-5 md:p-7 rounded-[36px] border-4 border-[#3a2511] relative"
+                    style={{ boxShadow: 'inset 0 10px 30px rgba(0,0,0,0.8), 0 20px 60px rgba(0,0,0,0.6)' }}
+                  >
+                    <div className="flex items-center justify-between text-[9px] uppercase tracking-widest text-red-400/70 mb-3 px-1">
+                      <span>Camp Nord — Joueur 2 (Cases 12 ← 7)</span>
+                      {activeRoom.current_turn === 'PLAYER_2' &&
+                        String(activeRoom.status).toUpperCase() === 'PLAYING' && (
+                          <span className="text-emerald-400 font-black animate-pulse">● À SON TOUR</span>
+                        )}
+                    </div>
+
+                    {/* Rangée Nord : 11..6 */}
+                    <div className="grid grid-cols-6 gap-2 md:gap-3 mb-3">
+                      {[11, 10, 9, 8, 7, 6].map((i) => {
+                        const canPlayP2 =
+                          liveRole === 'PLAYER_2' &&
+                          String(activeRoom.status).toUpperCase() === 'PLAYING' &&
+                          activeRoom.current_turn === 'PLAYER_2' &&
+                          (activeRoom.board?.[i] ?? 0) > 0;
+                        return (
+                          <Pit
+                            key={i}
+                            index={i}
+                            count={activeRoom.board?.[i] ?? 0}
+                            isOpponent={liveRole !== 'PLAYER_2'}
+                            onClick={() => canPlayP2 && handlePlayLivePit(i)}
+                            disabled={!canPlayP2}
+                            highlight={lastLiveDiffPit === i || canPlayP2}
+                          />
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex items-center gap-3 my-3">
+                      <div className="flex-1 h-px bg-black/60" />
+                      <CaurisIcon className="w-4 h-4 text-[#D4AF37]/30" />
+                      <div className="flex-1 h-px bg-black/60" />
+                    </div>
+
+                    {/* Rangée Sud : 0..5 */}
+                    <div className="grid grid-cols-6 gap-2 md:gap-3 mt-3">
+                      {[0, 1, 2, 3, 4, 5].map((i) => {
+                        const canPlayP1 =
+                          liveRole === 'PLAYER_1' &&
+                          String(activeRoom.status).toUpperCase() === 'PLAYING' &&
+                          activeRoom.current_turn === 'PLAYER_1' &&
+                          (activeRoom.board?.[i] ?? 0) > 0;
+                        return (
+                          <Pit
+                            key={i}
+                            index={i}
+                            count={activeRoom.board?.[i] ?? 0}
+                            isOpponent={liveRole === 'PLAYER_2'}
+                            onClick={() => canPlayP1 && handlePlayLivePit(i)}
+                            disabled={!canPlayP1}
+                            highlight={lastLiveDiffPit === i || canPlayP1}
+                          />
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex items-center justify-between text-[9px] uppercase tracking-widest text-[#D4AF37]/70 mt-3 px-1">
+                      <span>Camp Sud — Joueur 1 (Cases 1 → 6)</span>
+                      {activeRoom.current_turn === 'PLAYER_1' &&
+                        String(activeRoom.status).toUpperCase() === 'PLAYING' && (
+                          <span className="text-emerald-400 font-black animate-pulse">● À SON TOUR</span>
+                        )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Colonne Chat & Journal du Match en Direct */}
+                <div className="bg-[#1a1005]/95 border border-[#3a2511] rounded-3xl p-4 flex flex-col h-[430px]">
+                  <div className="flex items-center justify-between pb-3 border-b border-white/10">
+                    <span className="text-xs font-bold text-[#D4AF37] flex items-center gap-1.5">
+                      <MessageSquare size={14} />
+                      {lang === 'fr' ? 'Commentaires & Chat Live' : 'Live Commentary & Chat'}
+                    </span>
+                    <span className="text-[10px] text-emerald-400 font-mono flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
+                      LIVE
+                    </span>
+                  </div>
+
+                  <div className="flex-1 overflow-y-auto py-3 space-y-2.5 pr-1">
+                    {liveMessages.length === 0 ? (
+                      <p className="text-white/30 text-xs text-center py-10">
+                        {lang === 'fr'
+                          ? 'Les messages des joueurs et des Agents IA apparaîtront ici en direct.'
+                          : 'Player and AI Agent messages will appear here live.'}
+                      </p>
+                    ) : (
+                      liveMessages.map((m) => {
+                        const isSystem = m.type === 'system';
+                        const isP1Msg = m.user_id === activeRoom.player1_id;
+                        const isP2Msg = m.user_id === activeRoom.player2_id;
+                        const tag = isSystem
+                          ? 'Arbitre'
+                          : isP1Msg
+                            ? 'Joueur 1'
+                            : isP2Msg
+                              ? 'Joueur 2'
+                              : 'Spectateur';
+                        return (
+                          <div
+                            key={m.id}
+                            className={`p-2.5 rounded-2xl text-xs ${
+                              isSystem
+                                ? 'bg-[#D4AF37]/10 border border-[#D4AF37]/25 text-[#D4AF37]'
+                                : 'bg-black/45 border border-white/10 text-white/90'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between text-[9px] text-white/40 mb-0.5">
+                              <span className="font-bold text-[#D4AF37]">{tag}</span>
+                              {m.created_at && (
+                                <span>
+                                  {new Date(m.created_at).toLocaleTimeString([], {
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  })}
+                                </span>
+                              )}
+                            </div>
+                            <p className="leading-relaxed break-words">{m.content}</p>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  <form onSubmit={handleSendLiveChat} className="pt-2 border-t border-white/10 flex gap-2">
+                    <input
+                      type="text"
+                      value={chatInput}
+                      onChange={(e) => setChatInput(e.target.value)}
+                      placeholder={
+                        authUser
+                          ? lang === 'fr'
+                            ? 'Écrire dans le salon...'
+                            : 'Write a message...'
+                          : lang === 'fr'
+                            ? 'Connectez-vous pour chatter'
+                            : 'Sign in to chat'
+                      }
+                      className="flex-1 bg-black/50 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder:text-white/25 focus:outline-none focus:border-[#D4AF37]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!chatInput.trim()}
+                      className="p-2 rounded-xl bg-[#D4AF37] hover:bg-white text-black transition-all disabled:opacity-35"
+                    >
+                      <Send size={14} />
+                    </button>
+                  </form>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+        <>
         {/* NOTIFICATION FLOTTANTE : PARTIE RESTAURÉE */}
         <AnimatePresence>
           {showRestoredBadge && (
@@ -1223,6 +1976,8 @@ export default function RealAwaleGame() {
               Preview
             </button>
           </div>
+        )}
+        </>
         )}
       </main>
 
