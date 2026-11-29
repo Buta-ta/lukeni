@@ -1755,7 +1755,10 @@ async function executeSingleAction(
       return {
         actor,
         data,
-        meta: { room_code: code, url: 'https://lukeni.vercel.app/jeux/awale' },
+        meta: {
+          room_code: code,
+          url: `https://lukeni.vercel.app/jeux/awale?room=${code}`,
+        },
       };
     }
 

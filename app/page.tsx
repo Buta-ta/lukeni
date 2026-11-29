@@ -23,7 +23,7 @@ import { ArxivSection } from '@/components/ArxivSection';
 import { PWAInstallButton } from '@/components/PWAInstallButton';
 import { useLanguage } from '@/lib/contexts/LanguageContext';
 
-import { ArticleView, UnifiedItem, MacroChart, PressAnnouncement, UserProfile } from './presse/page';
+import { ArticleView, UnifiedItem, MacroChart, PressAnnouncement, UserProfile } from './presse/PresseClient';
 // ─── TYPES ───────────────────────────────────────────────────────────────────
 
 interface Personality {
