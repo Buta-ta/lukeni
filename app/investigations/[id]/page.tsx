@@ -61,6 +61,8 @@ import { useMiniGameSession } from "@/lib/hooks/useMiniGameSession";
 import WordSearchGame from "@/components/game/WordSearchGame";
 import DialogueGame from "@/components/game/DialogueGame";
 import DialoguePlayer from "@/components/game/DialoguePlayer";
+import TacticalFieldOverlay from "@/components/game/TacticalFieldOverlay";
+import TactileDeductionInput from "@/components/game/TactileDeductionInput";
 import { MiniGameRenderer } from "@/components/game/MiniGames";
 import InvestigationPaywall from "@/components/InvestigationPaywall";
 import CounterfeitGame from "@/components/game/MiniGames/CounterfeitGame";
@@ -443,6 +445,9 @@ export default function InvestigationGame(props: {
   // ── ÉTATS POUR LE SYSTÈME DE DIALOGUE ──
   const [activeDialogueId, setActiveDialogueId] = useState<string | null>(null);
   const [dialogueNodes, setDialogueNodes] = useState<any[]>([]);
+
+  // ── ÉTAT LAMPE TORCHE / FAISCEAU TACTIQUE 2.5D ──
+  const [isFlashlightBeamActive, setIsFlashlightBeamActive] = useState(false);
 
   // ✅ Vérifier si deux preuves sont liées (même énigme, scène ou chapitre)
   const checkEvidencesLinked = (ev1: any, ev2: any, chaps: any[]): boolean => {
@@ -2540,7 +2545,7 @@ export default function InvestigationGame(props: {
     setShowEmojiPicker(null);
   };
 
-  const checkAnswer = (enigma: Enigma) => {
+  const checkAnswer = (enigma: Enigma, overrideAnswer?: string) => {
     let userAnswer = "";
     let isCorrect = false;
     const responseType = enigma.response_type || "text";
@@ -2558,17 +2563,22 @@ export default function InvestigationGame(props: {
     }
     // ── SI TEXTE ──
     else {
-      const input = document.querySelector(
-        `input[data-enigma="${enigma.id}"]`,
-      ) as HTMLInputElement | null;
-      userAnswer = input?.value || "";
+      if (typeof overrideAnswer === "string" && overrideAnswer.trim()) {
+        userAnswer = overrideAnswer;
+      } else {
+        const input = document.querySelector(
+          `input[data-enigma="${enigma.id}"]`,
+        ) as HTMLInputElement | null;
+        userAnswer = input?.value || "";
+      }
 
       const normalizedUser = normalizeAnswer(userAnswer);
       const expectedRaw =
-        lang === "fr" ? enigma.expected_answer_fr : enigma.expected_answer_en;
+        (lang === "fr" ? enigma.expected_answer_fr : enigma.expected_answer_en || enigma.expected_answer_fr) || "";
       const expectedOptions = expectedRaw
         .split(",")
-        .map((s) => normalizeAnswer(s));
+        .map((s) => normalizeAnswer(s))
+        .filter(Boolean);
 
       isCorrect = expectedOptions.includes(normalizedUser);
     }
@@ -3397,65 +3407,102 @@ export default function InvestigationGame(props: {
 
 
 
-        <PanoramaViewer
-          panoramaUrl={currentScene.panorama_url}
-          hotspots={
-            activeUI ||
-              showAbortMenu ||
-              activeDialogueId ||
-              activeMiniGame ||
-              showTutorial ||
-              isSavingSession
-              ? []
-              : hotspots
-                .filter((h) => h.id !== activeHotspot?.id)
-                .filter((h) => {
-                  // Si le hotspot a une condition, vérifier s'il est révélé
-                  if (h.condition && !revealedHotspotIds.includes(h.id)) {
-                    // Afficher quand même mais grisé (le joueur verra le message de verrouillage)
+        <>
+          <PanoramaViewer
+            panoramaUrl={currentScene.panorama_url}
+            hotspots={
+              activeUI ||
+                showAbortMenu ||
+                activeDialogueId ||
+                activeMiniGame ||
+                showTutorial ||
+                isSavingSession
+                ? []
+                : hotspots
+                  .filter((h) => h.id !== activeHotspot?.id)
+                  .filter((h) => {
+                    // Si le hotspot a une condition, vérifier s'il est révélé
+                    if (h.condition && !revealedHotspotIds.includes(h.id)) {
+                      // Afficher quand même mais grisé (le joueur verra le message de verrouillage)
+                      return true;
+                    }
                     return true;
-                  }
-                  return true;
-                })
-          }
-          evidences={evidences}
-          solvedEnigmas={session?.solved_enigmas || []}
-          completedWordSearches={
-            (session as any)?.completed_word_searches || []
-          }
-          validatedConditions={[
-            ...(session?.solved_enigmas || []),
-            ...((session as any)?.completed_word_searches || []),
-            ...((session as any)?.completed_mini_games || []),
-            ...((session as any)?.validated_deductions || []),
-            // ✅ Les dialogues sont déjà stockés au format dialogue_<id>_completed
-            // On les passe tels quels — DialoguePlayer écrit maintenant ce format
-            ...((session as any)?.completed_dialogues || []),
-          ]}
-          visitedHotspotIds={visitedHotspotIds}
-          lang={lang}
-          onHotspotActivate={handleHotspotActivate}
-          onSceneTap={handleSceneTap}
-          onSceneChange={(sceneId) => {
-            // ✅ LA MAGIE EST ICI : On change la scène après le fondu noir
-            const newSceneIdx = currentChapter?.scenes?.findIndex(
-              (s) => s.id === sceneId,
-            );
-            if (newSceneIdx !== undefined && newSceneIdx !== -1) {
-              const nextScene = currentChapter?.scenes?.[newSceneIdx];
-              // Monter l'intro avant de laisser la nouvelle ambiance de scène
-              // démarrer, afin d'éviter le chevauchement des deux sons.
-              setShowSceneIntro(!!nextScene?.intro_media_url);
-              setCurrentSceneIndex(newSceneIdx);
-              playTransitionSound();
+                  })
             }
-          }}
-          ambientAudioUrl={currentScene.ambient_audio_url}
-          ambientAudioVolume={(currentScene as any).ambient_audio_volume ?? 0.5}
-          visualFilter={currentScene.visual_filter || "none"}
-          characters={characters}
-          isDialogueOpen={!!activeDialogueId}
-        />
+            evidences={evidences}
+            solvedEnigmas={session?.solved_enigmas || []}
+            completedWordSearches={
+              (session as any)?.completed_word_searches || []
+            }
+            validatedConditions={[
+              ...(session?.solved_enigmas || []),
+              ...((session as any)?.completed_word_searches || []),
+              ...((session as any)?.completed_mini_games || []),
+              ...((session as any)?.validated_deductions || []),
+              // ✅ Les dialogues sont déjà stockés au format dialogue_<id>_completed
+              // On les passe tels quels — DialoguePlayer écrit maintenant ce format
+              ...((session as any)?.completed_dialogues || []),
+            ]}
+            visitedHotspotIds={visitedHotspotIds}
+            lang={lang}
+            onHotspotActivate={handleHotspotActivate}
+            onSceneTap={handleSceneTap}
+            onSceneChange={(sceneId) => {
+              // ✅ LA MAGIE EST ICI : On change la scène après le fondu noir
+              const newSceneIdx = currentChapter?.scenes?.findIndex(
+                (s) => s.id === sceneId,
+              );
+              if (newSceneIdx !== undefined && newSceneIdx !== -1) {
+                const nextScene = currentChapter?.scenes?.[newSceneIdx];
+                // Monter l'intro avant de laisser la nouvelle ambiance de scène
+                // démarrer, afin d'éviter le chevauchement des deux sons.
+                setShowSceneIntro(!!nextScene?.intro_media_url);
+                setCurrentSceneIndex(newSceneIdx);
+                playTransitionSound();
+              }
+            }}
+            ambientAudioUrl={currentScene.ambient_audio_url}
+            ambientAudioVolume={(currentScene as any).ambient_audio_volume ?? 0.5}
+            visualFilter={currentScene.visual_filter || "none"}
+            characters={characters}
+            isDialogueOpen={!!activeDialogueId}
+            flashlightActive={isFlashlightBeamActive}
+          />
+
+          {/* 🔦 Lampe Torche / UV + Rondes de Patrouille & Infiltration */}
+          <TacticalFieldOverlay
+            sceneId={currentScene.id}
+            sceneTitle={currentScene.title_fr || currentScene.title_en}
+            hasHiddenEvidence={hotspots.some(
+              (h) => (h as any).discover_mode === "scanner" || (h as any).invisible
+            )}
+            isModalOpen={
+              Boolean(activeUI) ||
+              Boolean(activeHotspot) ||
+              Boolean(activeDialogueId) ||
+              Boolean(activeCharacter) ||
+              Boolean(activeMiniGame) ||
+              Boolean(showAbortMenu) ||
+              Boolean(showTutorial) ||
+              Boolean(judgmentOpen) ||
+              Boolean(showSceneIntro)
+            }
+            lang={lang}
+            onLightBeamActiveChange={(active) => setIsFlashlightBeamActive(active)}
+            onPatrolSpotted={() => {
+              if (!session) return;
+              const newBudget = Math.max(0, budgetCauris - 2);
+              setBudgetCauris(newBudget);
+              setCaurisDelta("-2");
+              setTimeout(() => setCaurisDelta(null), 1500);
+              supabase
+                .from("investigation_sessions")
+                .update({ current_cauris: newBudget })
+                .eq("id", session.id)
+                .then(() => {});
+            }}
+          />
+        </>
       ) : (
         <div className="absolute inset-0 bg-[#05050A] flex flex-col items-center justify-center">
           <Fingerprint className="text-gray-600 mb-4" size={48} />
@@ -4862,30 +4909,19 @@ export default function InvestigationGame(props: {
                             </div>
                           )}
 
-                          {/* ── MODE TEXTE : Input simple ── */}
+                          {/* ── MODE TEXTE : Bureau de Déduction Tactile (étiquettes façon Golden Idol + mode libre) ── */}
                           {responseType === "text" ? (
-                            <div className="space-y-3">
-                              <div className="flex border-b border-[#D4AF37]/50 focus-within:border-[#D4AF37] transition-colors pb-1">
-                                <span className="text-[#D4AF37] mr-2">
-                                  {">"}
-                                </span>
-                                <input
-                                  type="text"
-                                  data-enigma={enigma.id}
-                                  placeholder="ENTREZ LA CLÉ..."
-                                  className="bg-transparent w-full text-white text-sm outline-none placeholder:text-gray-700 uppercase"
-                                  onKeyDown={(e) =>
-                                    e.key === "Enter" && checkAnswer(enigma)
-                                  }
-                                />
-                              </div>
-                              <button
-                                onClick={() => checkAnswer(enigma)}
-                                className="w-full bg-[#D4AF37] hover:bg-white text-black text-[10px] font-bold px-4 py-1.5 rounded transition-colors"
-                              >
-                                EXÉCUTER
-                              </button>
-                            </div>
+                            <TactileDeductionInput
+                              enigmaId={enigma.id}
+                              question={question || ""}
+                              expectedAnswerRaw={
+                                (lang === "fr"
+                                  ? enigma.expected_answer_fr
+                                  : enigma.expected_answer_en || enigma.expected_answer_fr) || ""
+                              }
+                              lang={lang}
+                              onSubmitAnswer={(val) => checkAnswer(enigma, val)}
+                            />
                           ) : (
                             /* ── MODE CHOIX MULTIPLES ── */
                             <div className="space-y-2">
@@ -6134,6 +6170,7 @@ export default function InvestigationGame(props: {
       <EvidenceModal
         hotspot={activeHotspot}
         evidence={activeEvidence}
+        collectedIds={session?.collected_evidences || []}
         lang={lang}
         onClose={() => {
           setActiveHotspot(null);
@@ -6204,9 +6241,22 @@ export default function InvestigationGame(props: {
             lang={lang}
             preloadedData={allDialogues.find(d => d.id === activeDialogueId)}
             unlockedEvidenceIds={session?.collected_evidences || []}
+            allEvidences={evidences}
             sessionId={session?.id}
             narrativeFlags={(session as any)?.narrative_flags || []}
             onSetFlag={(flag) => setNarrativeFlag && setNarrativeFlag(flag)}
+            onContradictionReward={() => {
+              if (!session) return;
+              const newBudget = budgetCauris + 3;
+              setBudgetCauris(newBudget);
+              setCaurisDelta("+3");
+              setTimeout(() => setCaurisDelta(null), 1500);
+              supabase
+                .from("investigation_sessions")
+                .update({ current_cauris: newBudget })
+                .eq("id", session.id)
+                .then(() => {});
+            }}
             onClose={() => {
               setActiveDialogueId(null);
               setDialogueNodes([]);
@@ -6541,6 +6591,7 @@ export default function InvestigationGame(props: {
       <EvidenceModal
         hotspot={activeHotspot}
         evidence={activeEvidence}
+        collectedIds={session?.collected_evidences || []}
         lang={lang}
         onClose={() => {
           setActiveHotspot(null);

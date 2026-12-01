@@ -22,6 +22,7 @@ import {
   ScanLine,
 } from "lucide-react";
 import { Hotspot, HOTSPOT_CONFIG } from "@/types/panorama";
+import TactileRummageStage from "./TactileRummageStage";
 
 // ─────────────────────────────────────────────
 // Types
@@ -220,8 +221,9 @@ export default function EvidenceModal({
   const [showNotePanel, setShowNotePanel] = useState(false);
   const [noteSaved, setNoteSaved] = useState(false);
 
-  // ── Collecte ──
+  // ── Collecte & Fouille physique (2.5D) ──
   const [justCollected, setJustCollected] = useState(false);
+  const [isUncovered, setIsUncovered] = useState(isCollected);
 
   // ── Swipe ──
   const touchStartX = useRef(0);
@@ -244,7 +246,8 @@ export default function EvidenceModal({
     setIsForensicMode(false);
     setForensicFilter("none");
     setJustCollected(false);
-  }, [hotspot?.id]);
+    setIsUncovered(evidence ? collectedIds.includes(evidence.id) : true);
+  }, [hotspot?.id, evidence?.id, collectedIds]);
 
   // Observer la taille du conteneur forensique
   useEffect(() => {
@@ -554,7 +557,18 @@ export default function EvidenceModal({
             {/* ╔═══════════════════════════╗
                 ║   TYPE: EVIDENCE + médias ║
                 ╚═══════════════════════════╝ */}
-            {isEvidenceType && evidence && (
+            {isEvidenceType && evidence && !isUncovered && !isCollected && (
+              <TactileRummageStage
+                evidenceId={evidence.id}
+                label={lang === "fr" ? hotspot.label_fr || evidence.name_fr : hotspot.label_en || evidence.name_en}
+                mediaUrl={evidence.media_url}
+                mediaType={evidence.media_type}
+                lang={lang}
+                onUncovered={() => setIsUncovered(true)}
+              />
+            )}
+
+            {isEvidenceType && evidence && (isUncovered || isCollected) && (
               <>
                 {/* ── IMAGE: mode normal ── */}
                 {evidence.media_type === "image" && !isForensicMode && (
@@ -832,7 +846,7 @@ export default function EvidenceModal({
               )}
 
               {/* Bouton collecter */}
-              {isEvidenceType && evidence && onEvidenceCollected && !isCollected && (
+              {isEvidenceType && evidence && onEvidenceCollected && !isCollected && isUncovered && (
                 <motion.button
                   onClick={handleCollect}
                   whileHover={{ scale: 1.02 }}

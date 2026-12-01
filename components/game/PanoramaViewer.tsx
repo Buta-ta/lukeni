@@ -316,6 +316,7 @@ function HotspotMarker({
   proximityState,
   isTransitioning,
   scannerActive,
+  flashlightActive,
 }: any) {
   const { position } = flatToSpherical(hotspot.x_percent, hotspot.y_percent);
   const [hovered, setHovered] = useState(false);
@@ -329,16 +330,20 @@ function HotspotMarker({
 
 
 
-  // ✅ MODE DE DÉCOUVERTE : mapper vers invisible existant
+  // ✅ MODE DE DÉCOUVERTE : mapper vers invisible existant + Faisceau Lampe Torche / UV
   const discoverMode = hotspot.discover_mode || (hotspot.invisible ? "hidden" : "none");
   const isProximity = discoverMode === "proximity";
   const isScanner = discoverMode === "scanner";
-  // Révélé si : visible, OU proximité proche, OU scanner actif
+  // Révélé si : visible, OU proximité proche, OU scanner actif, OU éclairé par la lampe torche au centre du regard !
+  const isRevealedByTorch =
+    Boolean(flashlightActive) &&
+    (proximityState === "VERY_CLOSE" || proximityState === "CLOSE");
   const isRevealed =
     isVisited ||
     discoverMode === "none" ||
     (isProximity && proximityState === "VERY_CLOSE") ||
-    (isScanner && scannerActive);
+    (isScanner && scannerActive) ||
+    isRevealedByTorch;
   // Un hotspot déjà ouvert reste identifiable même s'il était caché avant.
   const effectivelyInvisible =
     !isVisited &&
@@ -505,6 +510,7 @@ interface PanoramaViewerProps {
   visualFilter?: string;
   isEditorPreview?: boolean;
   characters?: any[];
+  flashlightActive?: boolean;
 
 }
 
@@ -647,7 +653,7 @@ export default function PanoramaViewer({
   visitedHotspotIds = [],
   lang = 'fr',
   onHotspotActivate, onTransition, onSceneChange, onSceneTap,
-  ambientAudioUrl, ambientAudioVolume = 0.5, visualFilter = 'none', isEditorPreview = false, characters = [], isDialogueOpen = false,
+  ambientAudioUrl, ambientAudioVolume = 0.5, visualFilter = 'none', isEditorPreview = false, characters = [], isDialogueOpen = false, flashlightActive = false,
 }: PanoramaViewerProps) {
 
   const [proximities, setProximities] = useState<Record<string, 'FAR' | 'CLOSE' | 'VERY_CLOSE'>>({});
@@ -1094,10 +1100,8 @@ export default function PanoramaViewer({
             <CameraRotationTracker onRotationChange={(rot) => {
               const newProximities: Record<string, 'FAR' | 'CLOSE' | 'VERY_CLOSE'> = {};
               hotspots.forEach(h => {
-                if (h.type === 'transition') {
-                  const { position } = flatToSpherical(h.x_percent, h.y_percent);
-                  newProximities[h.id] = calculateHotspotProximity(rot, position);
-                }
+                const { position } = flatToSpherical(h.x_percent, h.y_percent);
+                newProximities[h.id] = calculateHotspotProximity(rot, position);
               });
               setProximities(newProximities);
             }} />
@@ -1122,6 +1126,7 @@ export default function PanoramaViewer({
                 proximityState={proximities[hotspot.id]}
                 isTransitioning={isTransitioning}
                 scannerActive={scannerActive}
+                flashlightActive={flashlightActive}
               />
             ))}
           </Suspense>
