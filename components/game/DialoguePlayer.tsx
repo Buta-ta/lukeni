@@ -5,7 +5,8 @@ import React, { useEffect, useState, useRef } from "react";
 import { supabase } from "@/lib/supabase-browser";
 import AnimatedPortrait from "./AnimatedPortrait";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, Loader2, MessageCircle } from "lucide-react";
+import { X, Loader2, MessageCircle, Briefcase, Activity, ShieldAlert, Zap } from "lucide-react";
+import { tacticalAudio } from "@/lib/game/tacticalAudio";
 
 interface DialogueNodeData {
   id: string;
@@ -48,9 +49,11 @@ interface Props {
   preloadedData?: any;
   preloadedSpeakers?: any[];
   unlockedEvidenceIds?: string[];
+  allEvidences?: any[];
   onClose: () => void;
   onUnlockEvidence?: (evidenceId: string) => void;
   onTriggerEvent?: (eventId: string) => void;
+  onContradictionReward?: () => void;
   sessionId?: string;
   narrativeFlags?: string[];
   onSetFlag?: (flag: string) => void;
@@ -65,9 +68,11 @@ export default function DialoguePlayer({
   preloadedData,
   preloadedSpeakers,
   unlockedEvidenceIds = [],
+  allEvidences = [],
   onClose,
   onUnlockEvidence,
   onTriggerEvent,
+  onContradictionReward,
   sessionId,
   narrativeFlags = [],
   onSetFlag,
@@ -83,6 +88,16 @@ export default function DialoguePlayer({
   const [displayedText, setDisplayedText] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const [usedChoiceIds, setUsedChoiceIds] = useState<string[]>([]);
+
+  // ── Interrogatoire sous tension : Pouls / Sang-froid + Présentation de preuve ──
+  const [stressLevel, setStressLevel] = useState(32);
+  const [showSatchel, setShowSatchel] = useState(false);
+  const [shakeModal, setShakeModal] = useState(false);
+  const [objectionBanner, setObjectionBanner] = useState<{
+    type: "hit" | "deflect";
+    text: string;
+  } | null>(null);
+  const [rewardedEvidenceIds, setRewardedEvidenceIds] = useState<string[]>([]);
 
   const typingIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -355,6 +370,81 @@ export default function DialoguePlayer({
     }
   };
 
+  // Preuves disponibles dans la sacoche du joueur
+  const collectedEvidenceObjects = allEvidences.filter((ev) =>
+    unlockedEvidenceIds.includes(ev.id)
+  );
+
+  // Vérifie si une preuve présentée contredit / confronte l'interlocuteur actuel
+  const handlePresentEvidence = (evidence: any) => {
+    setShowSatchel(false);
+
+    // 1. Si un choix sur le nœud courant ou suivant attendait exactement cette preuve -> le déclencher !
+    const matchingChoice = choices.find(
+      (c) => c.required_evidence_id === evidence.id && !usedChoiceIds.includes(c.id)
+    );
+    if (matchingChoice) {
+      tacticalAudio.playBreakthrough();
+      setStressLevel((s) => Math.min(98, s + 42));
+      setShakeModal(true);
+      setTimeout(() => setShakeModal(false), 550);
+      setObjectionBanner({
+        type: "hit",
+        text:
+          lang === "fr"
+            ? `⚡ OBJECTION DÉCISIVE ! Preuve « ${evidence.name_fr || "Indice"} » acceptée !`
+            : `⚡ DECISIVE OBJECTION! Evidence "${evidence.name_en || evidence.name_fr || "Clue"}" accepted!`,
+      });
+      setTimeout(() => setObjectionBanner(null), 3200);
+      handleChoiceClick(matchingChoice);
+      return;
+    }
+
+    // 2. Analyse contextuelle de l'interlocuteur et de la réplique (ex: Monsieur X + cigarettes Belga, Colonel M + ordre/télégramme, etc.)
+    const speakerName = (speaker?.name_fr || "").toLowerCase();
+    const evName = (evidence.name_fr || "").toLowerCase();
+    const lineLower = fullText.toLowerCase();
+
+    const isContextualHit =
+      (speakerName.includes("monsieur x") &&
+        (evName.includes("cigarette") || evName.includes("belga") || evName.includes("télégramme") || evName.includes("telegramme"))) ||
+      (speakerName.includes("colonel") &&
+        (evName.includes("ordre") || evName.includes("cartouche") || evName.includes("transfert") || evName.includes("télégramme"))) ||
+      (evName.split(" ").some((w: string) => w.length >= 5 && lineLower.includes(w)));
+
+    if (isContextualHit) {
+      tacticalAudio.playBreakthrough();
+      setStressLevel((s) => Math.min(98, s + 38));
+      setShakeModal(true);
+      setTimeout(() => setShakeModal(false), 550);
+
+      const firstTime = !rewardedEvidenceIds.includes(evidence.id);
+      if (firstTime) {
+        setRewardedEvidenceIds((prev) => [...prev, evidence.id]);
+        onContradictionReward?.();
+      }
+
+      setObjectionBanner({
+        type: "hit",
+        text:
+          lang === "fr"
+            ? `⚡ CONTRADICTION ! Son pouls s'emballe face à « ${evidence.name_fr} »${firstTime ? " (+3 Cauris)" : ""} !`
+            : `⚡ CONTRADICTION! Pulse spikes at "${evidence.name_en || evidence.name_fr}"${firstTime ? " (+3 Cauris)" : ""}!`,
+      });
+    } else {
+      tacticalAudio.playSpottedAlert();
+      setStressLevel((s) => Math.min(85, s + 12));
+      setObjectionBanner({
+        type: "deflect",
+        text:
+          lang === "fr"
+            ? `« ${evidence.name_fr || "Cette pièce"} » ne suffit pas à le faire craquer sur cette déclaration.`
+            : `"${evidence.name_en || evidence.name_fr || "This item"}" doesn't break their statement here.`,
+      });
+    }
+    setTimeout(() => setObjectionBanner(null), 3400);
+  };
+
   if (isLoading) {
     return (
       <div className="fixed inset-0 z-[100] bg-black/80 flex items-center justify-center">
@@ -391,46 +481,158 @@ export default function DialoguePlayer({
 
       <motion.div
         initial={{ opacity: 0, y: 30 }}
-        animate={{ opacity: 1, y: 0 }}
+        animate={{
+          opacity: 1,
+          y: 0,
+          x: shakeModal ? [0, -10, 10, -8, 8, -4, 4, 0] : 0,
+        }}
         exit={{ opacity: 0, y: 30 }}
-        className="w-full max-w-xl bg-[#0d0d0d] border border-white/10 rounded-2xl shadow-2xl overflow-hidden"
+        transition={{ duration: shakeModal ? 0.45 : 0.25 }}
+        className="w-full max-w-xl bg-[#0d0d0d] border border-white/15 rounded-2xl shadow-2xl overflow-hidden"
       >
-        {/* ── En-tête speaker ── */}
-        <div className="flex items-center gap-3 p-4 border-b border-white/10 bg-white/5">
-          {isNpcTurn ? (
-            <AnimatedPortrait
-              avatarUrl={speaker?.avatar_url}
-              name={
-                speaker
-                  ? lang === "fr"
-                    ? speaker.name_fr
-                    : speaker.name_en || speaker.name_fr
-                  : undefined
-              }
-              role={
-                speaker
-                  ? lang === "fr"
-                    ? speaker.role_fr
-                    : speaker.role_en || speaker.role_fr
-                  : undefined
-              }
-              audioUrl={currentAudioUrl}
-              isSpeaking={isNpcTurn && isSpeaking}
-            />
-          ) : (
-            <>
-              <div className="w-10 h-10 rounded-full bg-teal-500/20 flex items-center justify-center text-teal-400">
-                <MessageCircle size={18} />
-              </div>
+        {/* ── En-tête speaker + Moniteur de Tension / Pouls (2080 Psych-Scanner) ── */}
+        <div className="flex items-center justify-between gap-3 p-4 border-b border-white/10 bg-white/5">
+          <div className="flex items-center gap-3 min-w-0">
+            {isNpcTurn ? (
+              <AnimatedPortrait
+                avatarUrl={speaker?.avatar_url}
+                name={
+                  speaker
+                    ? lang === "fr"
+                      ? speaker.name_fr
+                      : speaker.name_en || speaker.name_fr
+                    : undefined
+                }
+                role={
+                  speaker
+                    ? lang === "fr"
+                      ? speaker.role_fr
+                      : speaker.role_en || speaker.role_fr
+                    : undefined
+                }
+                audioUrl={currentAudioUrl}
+                isSpeaking={isNpcTurn && isSpeaking}
+              />
+            ) : (
+              <>
+                <div className="w-10 h-10 rounded-full bg-teal-500/20 flex items-center justify-center text-teal-400">
+                  <MessageCircle size={18} />
+                </div>
 
-              <div>
-                <p className="text-sm font-bold text-white">
-                  {lang === "fr" ? "Vous" : "You"}
-                </p>
+                <div>
+                  <p className="text-sm font-bold text-white">
+                    {lang === "fr" ? "Vous" : "You"}
+                  </p>
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Jauge de Sang-froid / Pouls + Bouton "Présenter une preuve" */}
+          <div className="flex items-center gap-2 flex-shrink-0">
+            {isNpcTurn && (
+              <div
+                className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-mono text-[10px] ${
+                  stressLevel >= 70
+                    ? "bg-red-500/15 border-red-500/40 text-red-400"
+                    : stressLevel >= 45
+                      ? "bg-amber-500/15 border-amber-500/40 text-amber-300"
+                      : "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
+                }`}
+                title={lang === "fr" ? "Tension psychologique de l'interlocuteur" : "Subject stress level"}
+              >
+                <Activity size={12} className={stressLevel >= 70 ? "animate-ping" : "animate-pulse"} />
+                <span>{62 + Math.round(stressLevel * 0.75)} BPM</span>
               </div>
-            </>
-          )} 
+            )}
+
+            {collectedEvidenceObjects.length > 0 && (
+              <button
+                onClick={() => setShowSatchel((v) => !v)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-mono font-bold border transition-all ${
+                  showSatchel
+                    ? "bg-[#D4AF37] text-black border-[#D4AF37]"
+                    : "bg-[#D4AF37]/15 text-[#D4AF37] border-[#D4AF37]/40 hover:bg-[#D4AF37]/25"
+                }`}
+                title={
+                  lang === "fr"
+                    ? "Confronter l'interlocuteur avec une preuve de votre sacoche"
+                    : "Present evidence from your satchel"
+                }
+              >
+                <Briefcase size={13} />
+                <span>
+                  {lang === "fr" ? "Objecter" : "Present"} ({collectedEvidenceObjects.length})
+                </span>
+              </button>
+            )}
+          </div>
         </div>
+
+        {/* ── Bannière d'objection / réaction psychologique ── */}
+        <AnimatePresence>
+          {objectionBanner && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              className={`px-4 py-2.5 text-xs font-mono font-bold flex items-center gap-2 border-b ${
+                objectionBanner.type === "hit"
+                  ? "bg-amber-500/20 border-amber-400/40 text-amber-200"
+                  : "bg-white/5 border-white/10 text-gray-300"
+              }`}
+            >
+              {objectionBanner.type === "hit" ? (
+                <Zap size={14} className="text-amber-400 flex-shrink-0" />
+              ) : (
+                <ShieldAlert size={14} className="text-gray-400 flex-shrink-0" />
+              )}
+              <span>{objectionBanner.text}</span>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* ── Tiroir Sacoche : présenter une pièce à conviction sous le nez du PNJ ── */}
+        <AnimatePresence>
+          {showSatchel && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              className="border-b border-[#D4AF37]/30 bg-[#14120a] p-3.5 overflow-hidden"
+            >
+              <p className="text-[10px] font-mono uppercase tracking-wider text-[#D4AF37] mb-2.5 font-bold">
+                ⚡ {lang === "fr"
+                  ? "Choisissez une preuve à mettre sous les yeux de votre interlocuteur :"
+                  : "Select an evidence item to confront the speaker:"}
+              </p>
+              <div className="flex gap-2.5 overflow-x-auto pb-1">
+                {collectedEvidenceObjects.map((ev) => (
+                  <button
+                    key={ev.id}
+                    onClick={() => handlePresentEvidence(ev)}
+                    className="flex-shrink-0 w-28 p-2 rounded-xl bg-black/70 border border-white/15 hover:border-[#D4AF37] hover:bg-[#D4AF37]/10 transition-all text-left group"
+                  >
+                    <div className="w-full h-14 rounded-lg bg-black overflow-hidden mb-1.5 flex items-center justify-center border border-white/5">
+                      {ev.media_type === "image" && ev.media_url ? (
+                        <img
+                          src={ev.media_url}
+                          alt=""
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                        />
+                      ) : (
+                        <span className="text-lg">📄</span>
+                      )}
+                    </div>
+                    <p className="text-[10px] font-mono text-gray-200 truncate group-hover:text-[#D4AF37] font-bold">
+                      {lang === "fr" ? ev.name_fr : ev.name_en || ev.name_fr}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* ── Réplique PNJ (machine à écrire) ── */}
         {isNpcTurn && (
