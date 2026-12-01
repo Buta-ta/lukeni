@@ -872,12 +872,19 @@ const RelatedArticleCard = memo(({ article, lang }: {
 
         <div className="flex gap-3 p-4 pl-5 w-full">
           {article.image_url && (
-            <div className="flex-shrink-0 w-14 h-14 rounded-xl overflow-hidden">
+            <div className="relative flex-shrink-0 w-14 h-14 rounded-xl overflow-hidden bg-[#06060f] border border-white/[0.06]">
+              <img
+                src={article.image_url}
+                alt=""
+                aria-hidden="true"
+                loading="lazy"
+                className="absolute inset-0 w-full h-full object-cover opacity-35 blur-md scale-125 pointer-events-none"
+              />
               <img
                 src={article.image_url}
                 alt=""
                 loading="lazy"
-                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-400"
+                className="relative z-[1] w-full h-full object-contain p-0.5 group-hover:scale-105 transition-transform duration-400"
               />
             </div>
           )}
@@ -1457,92 +1464,86 @@ export default function ArticleDetailPage() {
       </header>
 
       {article.image_url && (
-        <div ref={heroRef} className="relative w-full h-[55vh] md:h-[70vh] overflow-hidden bg-black flex justify-center items-center">
-
-          {/* ✅ ARRIÈRE-PLAN FLOUTÉ : Maintient le Parallax pour un bel effet de profondeur */}
+        <div ref={heroRef} className="relative w-full overflow-hidden bg-[#020111]">
+          {/* Arrière-plan flouté avec effet de profondeur sur toute la section Hero */}
           <img
             src={article.image_url}
             alt=""
-            className="absolute inset-0 w-full h-full object-cover opacity-50 blur-3xl scale-125 pointer-events-none"
+            aria-hidden="true"
+            className="absolute inset-0 w-full h-full object-cover opacity-40 blur-3xl scale-125 pointer-events-none"
             style={{
               transform: `translateY(${heroY})`,
             }}
           />
+          <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-[#020111] pointer-events-none" />
 
-          {/* ✅ IMAGE PRINCIPALE FIXE : Pas de parallax, marges sécurisées (pt-20, pb-32) pour éviter que le texte ne la couvre */}
-          <div className="absolute inset-0 z-10 flex items-center justify-center px-4 md:px-12 pt-16 md:pt-20 pb-28 md:pb-40 pointer-events-none">
-            <img
-              src={article.image_url}
-              alt={title}
-              loading="eager"
-              className="w-full h-full object-contain pointer-events-auto"
-              style={{ filter: 'drop-shadow(0 15px 25px rgba(0,0,0,0.6))' }}
-            />
-          </div>
+          {/* Zone dédiée à la photo en entier — aucun titre ni dégradé sombre ne recouvre l'image */}
+          <div className="relative z-10 w-full max-w-[1400px] mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-4">
+            {/* Barre supérieure : Catégorie à gauche, actions à droite (au-dessus/à côté de l'image, sans la masquer) */}
+            <div className="flex items-start justify-between gap-3 mb-3 sm:mb-4">
+              {article.categories ? (
+                <motion.div
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.2 }}
+                >
+                  <span
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold backdrop-blur-md shadow-xl"
+                    style={{
+                      backgroundColor: `${catColor}30`,
+                      color: catColor,
+                      border: `1.5px solid ${catColor}60`,
+                    }}
+                  >
+                    <Tag size={10} />
+                    {categoryName}
+                  </span>
+                </motion.div>
+              ) : <div />}
 
-          {/* Gradients pour le contraste (z-10 pour être entre l'image et le texte) */}
-          <div className="absolute inset-0 z-10 bg-gradient-to-t from-[#020111] via-[#020111]/40 to-transparent pointer-events-none" />
-          <div className="absolute inset-0 z-10 bg-gradient-to-r from-[#020111]/30 via-transparent to-[#020111]/30 pointer-events-none" />
-
-          {/* Catégorie */}
-          {article.categories && (
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.3 }}
-              className="absolute top-4 sm:top-6 left-4 sm:left-6 z-20"
-            >
-              <span
-                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-bold backdrop-blur-md shadow-xl"
-                style={{
-                  backgroundColor: `${catColor}35`,
-                  color: catColor,
-                  border: `1.5px solid ${catColor}60`,
-                }}
+              <motion.div
+                initial={{ opacity: 0, x: 16 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: 0.25 }}
+                className="flex items-center gap-2"
               >
-                <Tag size={10} />
-                {categoryName}
-              </span>
-            </motion.div>
-          )}
+                <ShareButton title={title} lang={lang} />
 
-          {/* Boutons verticaux sur la photo (haut droite) */}
-          <motion.div
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: 0.4 }}
-            className="absolute top-4 sm:top-6 right-4 sm:right-6 z-20 flex flex-col gap-2"
-          >
-            <ShareButton title={title} lang={lang} />
+                <button
+                  onClick={() => setEnrichmentMode(!enrichmentMode)}
+                  className={`px-3 sm:px-4 py-2 text-xs font-bold rounded-xl backdrop-blur-md transition-all shadow-xl ${enrichmentMode
+                      ? 'bg-[#D4AF37] text-black border-2 border-[#D4AF37]'
+                      : 'bg-black/45 border-2 border-white/25 text-white hover:border-[#D4AF37]/70'
+                    }`}
+                  title={lang === 'fr' ? 'Mode dictionnaire — cliquez sur les mots' : 'Dictionary mode — click on words'}
+                >
+                  Dict
+                </button>
 
-            <button
-              onClick={() => setEnrichmentMode(!enrichmentMode)}
-              className={`px-3 sm:px-4 py-2 text-xs font-bold rounded-xl backdrop-blur-md transition-all shadow-xl ${enrichmentMode
-                  ? 'bg-[#D4AF37] text-black border-2 border-[#D4AF37]'
-                  : 'bg-black/40 border-2 border-white/30 text-white hover:border-[#D4AF37]/70'
-                }`}
-              title={lang === 'fr' ? 'Mode dictionnaire — cliquez sur les mots' : 'Dictionary mode — click on words'}
-            >
-              Dict
-            </button>
-
-            <div className="bg-black/40 backdrop-blur-md rounded-xl p-1.5 border-2 border-white/30 shadow-xl w-fit self-end">
-              <FavoriteButton itemType="article" itemId={article.id} size={17} />
+                <div className="bg-black/45 backdrop-blur-md rounded-xl p-1.5 border-2 border-white/25 shadow-xl flex items-center">
+                  <FavoriteButton itemType="article" itemId={article.id} size={17} />
+                </div>
+              </motion.div>
             </div>
-          </motion.div>
 
-          {/* Titre en bas */}
-          <div
-            style={{ opacity: heroOpacity }}
-            className="absolute bottom-0 left-0 right-0 z-20 w-full"
-          >
-            {/* Fond gradient lourd pour garantir que le texte soit lisible */}
-            <div className="absolute inset-0 bg-gradient-to-t from-[#020111] via-[#020111]/80 to-transparent pointer-events-none" />
+            {/* Cadre vitrine : image 100% entière, nette et dégagée */}
+            <div className="relative w-full flex items-center justify-center rounded-2xl border border-white/10 bg-black/35 backdrop-blur-sm p-3 sm:p-5 shadow-2xl overflow-hidden">
+              <img
+                src={article.image_url}
+                alt={stripFormatting(title)}
+                loading="eager"
+                className="block w-auto max-w-full max-h-[58vh] md:max-h-[68vh] object-contain rounded-xl"
+                style={{ filter: 'drop-shadow(0 15px 30px rgba(0,0,0,0.65))' }}
+              />
+            </div>
 
-            {/* Contenu aligné avec la grille */}
-            <div className="relative w-full max-w-[1400px] mx-auto px-4 sm:px-6 pb-8 pt-12">
+            {/* Titre placé sous l'image dans son propre espace lisible */}
+            <div
+              style={{ opacity: heroOpacity }}
+              className="relative w-full pt-6 sm:pt-8 pb-2"
+            >
               <div className="w-full lg:pr-[320px]">
-                <div className="flex items-center gap-2 mb-3 sm:mb-4">
+                <div className="flex items-center gap-2 mb-3">
                   <span className="flex items-center gap-1.5 bg-[#D4AF37] px-2.5 py-1 rounded-full shadow-2xl">
                     <CaurisIcon className="w-3 h-3 text-black" />
                     <span className="text-[9px] font-bold text-black tracking-[0.2em] uppercase">Lukeni</span>
@@ -1551,7 +1552,7 @@ export default function ArticleDetailPage() {
                 <h1
                   className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-serif font-bold text-white leading-tight break-words"
                   style={{
-                    textShadow: '0 2px 10px rgba(0,0,0,0.95), 0 4px 25px rgba(0,0,0,0.8)'
+                    textShadow: '0 2px 12px rgba(0,0,0,0.85)'
                   }}
                 >
                   {parseInline(title, catColor)}

@@ -583,81 +583,94 @@ export default function ArchiveDetailPage() {
 
       {/* Hero image */}
       {archive.img && (
-        <div className="relative h-[45vh] md:h-[60vh] overflow-hidden">
+        <div className="relative w-full overflow-hidden bg-[#020111]">
           <img
             src={archive.img}
-            alt={archive.title}
-            loading="eager"
-            className="absolute inset-0 w-full h-full object-cover"
+            alt=""
+            aria-hidden="true"
+            className="absolute inset-0 w-full h-full object-cover opacity-40 blur-3xl scale-125 pointer-events-none"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#020111] via-[#020111]/50 to-transparent" />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#020111]/30 via-transparent to-[#020111]/30" />
+          <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-[#020111] pointer-events-none" />
 
-          {/* Badge en haut à gauche */}
-          <div className="absolute top-6 left-6">
-            <span className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold backdrop-blur-sm"
-              style={{
-                backgroundColor: `${catColor}25`,
-                color: catColor,
-                border: `1px solid ${catColor}40`,
-              }}>
-              📚 Archive.org
-            </span>
-          </div>
+          <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-4">
+            {/* Barre supérieure : Badge Archive.org à gauche, actions à droite */}
+            <div className="flex flex-wrap items-start justify-between gap-3 mb-3 sm:mb-4">
+              <span
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold backdrop-blur-sm"
+                style={{
+                  backgroundColor: `${catColor}25`,
+                  color: catColor,
+                  border: `1px solid ${catColor}40`,
+                }}
+              >
+                📚 Archive.org
+              </span>
 
-          {/* ✅ Boutons verticaux en haut à droite */}
-          <motion.div
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: 0.4 }}
-            className="absolute top-6 right-6 z-20 flex flex-col gap-2"
-          >
-            <ShareButton title={archive.title} lang={lang} />
+              <motion.div
+                initial={{ opacity: 0, x: 16 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: 0.25 }}
+                className="flex flex-wrap items-center gap-2"
+              >
+                <ShareButton title={archive.title} lang={lang} />
 
-            <a
-              href={`https://archive.org/details/${archive.identifier}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-white/[0.06] backdrop-blur-sm border border-white/10 rounded-xl text-gray-400 hover:text-white hover:border-white/20 transition-all text-xs font-bold"
-            >
-              <ExternalLink size={12} />
-              Archive.org
-            </a>
+                <a
+                  href={`https://archive.org/details/${archive.identifier}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-white/[0.06] backdrop-blur-sm border border-white/10 rounded-xl text-gray-300 hover:text-white hover:border-white/20 transition-all text-xs font-bold"
+                >
+                  <ExternalLink size={12} />
+                  Archive.org
+                </a>
 
-            <button
-              onClick={() => {
-                const currentUrl = window.location.href;
-                window.open(
-                  `https://translate.google.com/translate?sl=auto&tl=fr&u=${encodeURIComponent(currentUrl)}`,
-                  '_blank',
-                  'noopener,noreferrer'
-                );
-              }}
-              className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-white/[0.06] backdrop-blur-sm border border-white/10 rounded-xl text-gray-400 hover:text-white hover:border-white/20 transition-all text-xs font-bold"
-              title="Traduire en français"
-            >
-              🌐 Traduire
-            </button>
+                <button
+                  onClick={() => {
+                    const currentUrl = window.location.href;
+                    window.open(
+                      `https://translate.google.com/translate?sl=auto&tl=fr&u=${encodeURIComponent(currentUrl)}`,
+                      '_blank',
+                      'noopener,noreferrer'
+                    );
+                  }}
+                  className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-white/[0.06] backdrop-blur-sm border border-white/10 rounded-xl text-gray-300 hover:text-white hover:border-white/20 transition-all text-xs font-bold"
+                  title="Traduire en français"
+                >
+                  🌐 Traduire
+                </button>
 
-            <FavoriteButton
-              itemType="archive"
-              itemId={archive.identifier}
-              size={16}
-            />
-          </motion.div>
+                <FavoriteButton
+                  itemType="archive"
+                  itemId={archive.identifier}
+                  size={16}
+                />
+              </motion.div>
+            </div>
 
-          {/* Titre en bas */}
-          <div className="absolute bottom-0 left-0 right-0 p-6 md:p-10">
-            <div className="max-w-4xl mx-auto">
-              <div className="flex items-center gap-2 mb-4">
-                <span className="flex items-center gap-1.5 bg-[#D4AF37] px-2.5 py-1 rounded-full">
-                  <CaurisIcon className="w-3 h-3 text-black" />
-                  <span className="text-[9px] font-bold text-black tracking-[0.2em] uppercase">Lukeni</span>
-                </span>
+            {/* Cadre vitrine : couverture / visuel d'archive visible en entier */}
+            <div className="relative w-full flex items-center justify-center rounded-2xl border border-white/10 bg-black/35 backdrop-blur-sm p-3 sm:p-5 shadow-2xl overflow-hidden">
+              <img
+                src={archive.img}
+                alt={archive.title}
+                loading="eager"
+                className="block w-auto max-w-full max-h-[58vh] md:max-h-[68vh] object-contain rounded-xl"
+                style={{ filter: 'drop-shadow(0 15px 30px rgba(0,0,0,0.65))' }}
+              />
+            </div>
+
+            {/* Titre sous l'image */}
+            <div className="pt-6 sm:pt-8 pb-2">
+              <div className="max-w-4xl">
+                <div className="flex items-center gap-2 mb-3">
+                  <span className="flex items-center gap-1.5 bg-[#D4AF37] px-2.5 py-1 rounded-full">
+                    <CaurisIcon className="w-3 h-3 text-black" />
+                    <span className="text-[9px] font-bold text-black tracking-[0.2em] uppercase">Lukeni</span>
+                  </span>
+                </div>
+                <h1 className="text-3xl md:text-5xl font-serif font-bold text-white leading-tight drop-shadow-[0_2px_20px_rgba(0,0,0,0.8)]">
+                  {archive.title}
+                </h1>
               </div>
-              <h1 className="text-3xl md:text-5xl font-serif font-bold text-white leading-tight drop-shadow-[0_2px_20px_rgba(0,0,0,0.8)]">
-                {archive.title}
-              </h1>
             </div>
           </div>
         </div>

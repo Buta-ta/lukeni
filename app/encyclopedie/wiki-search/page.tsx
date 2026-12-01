@@ -300,20 +300,29 @@ function WikiSearchContent() {
                       <span className="text-[9px] font-bold text-gray-400 tracking-[0.2em] uppercase">Wikipedia</span>
                     </div>
 
-                    <div className="relative h-44 overflow-hidden bg-[#0a0a15]">
+                    <div className="relative h-56 overflow-hidden bg-[#06060f]">
                       {result.thumbnail?.source ? (
-                        <img
-                          src={result.thumbnail.source}
-                          alt=""
-                          loading="lazy"
-                          className="w-full h-full object-cover opacity-60 group-hover:opacity-80 group-hover:scale-105 transition-all duration-500"
-                        />
+                        <>
+                          <img
+                            src={result.thumbnail.source}
+                            alt=""
+                            aria-hidden="true"
+                            loading="lazy"
+                            className="absolute inset-0 w-full h-full object-cover opacity-35 blur-2xl scale-125 pointer-events-none"
+                          />
+                          <img
+                            src={result.thumbnail.source}
+                            alt={result.title}
+                            loading="lazy"
+                            className="relative z-[1] w-full h-full object-contain pt-9 pb-2 px-2 opacity-90 group-hover:opacity-100 group-hover:scale-105 transition-all duration-500"
+                          />
+                        </>
                       ) : (
                         <div className="w-full h-full flex items-center justify-center">
                           <Globe size={36} className="text-gray-800" />
                         </div>
                       )}
-                      <div className="absolute inset-0 bg-gradient-to-t from-[#0d0d1a] via-[#0d0d1a]/50 to-transparent" />
+                      <div className="absolute inset-x-0 bottom-0 h-16 z-[2] bg-gradient-to-t from-[#0d0d1a] to-transparent pointer-events-none" />
                     </div>
 
                     <div className="p-5">

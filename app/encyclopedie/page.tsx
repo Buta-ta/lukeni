@@ -546,14 +546,27 @@ const ArticleCard = memo(({ article, index, lang, isWiki = false }: {
               <Globe size={10} className="text-gray-400" />
               <span className="text-[9px] font-bold text-gray-400 tracking-[0.2em] uppercase">Wikipedia</span>
             </div>
-            <div className="relative h-44 overflow-hidden bg-[#0a0a15]">
+            <div className="relative h-56 overflow-hidden bg-[#06060f]">
               {wiki.thumbnail?.source ? (
-                <img src={wiki.thumbnail.source} alt="" loading="lazy"
-                  className="w-full h-full object-cover opacity-60 group-hover:opacity-80 group-hover:scale-105 transition-all duration-500" />
+                <>
+                  <img
+                    src={wiki.thumbnail.source}
+                    alt=""
+                    aria-hidden="true"
+                    loading="lazy"
+                    className="absolute inset-0 w-full h-full object-cover opacity-35 blur-2xl scale-125 pointer-events-none"
+                  />
+                  <img
+                    src={wiki.thumbnail.source}
+                    alt={wiki.title}
+                    loading="lazy"
+                    className="relative z-[1] w-full h-full object-contain pt-9 pb-2 px-2 opacity-90 group-hover:opacity-100 group-hover:scale-105 transition-all duration-500"
+                  />
+                </>
               ) : (
                 <div className="w-full h-full flex items-center justify-center"><Globe size={36} className="text-gray-800" /></div>
               )}
-              <div className="absolute inset-0 bg-gradient-to-t from-[#0d0d1a] via-[#0d0d1a]/50 to-transparent" />
+              <div className="absolute inset-x-0 bottom-0 h-16 z-[2] bg-gradient-to-t from-[#0d0d1a] to-transparent pointer-events-none" />
             </div>
             <div className="p-5">
               <h3 className="text-white/90 font-serif text-base mb-2 line-clamp-2 group-hover:text-white transition-colors leading-snug">{wiki.title}</h3>
@@ -596,18 +609,29 @@ const ArticleCard = memo(({ article, index, lang, isWiki = false }: {
             </div>
             <FavoriteButton itemType="article" itemId={art.id} size={14} />
           </div>
-          <div className="relative h-52 overflow-hidden">
-            <img src={art.image_url || FALLBACK_IMG} alt="" loading="lazy"
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-600" />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#0d0d1a] via-[#0d0d1a]/40 to-transparent" />
-            <div className="absolute bottom-3 left-4 flex items-center gap-2">
+          <div className="relative h-60 overflow-hidden bg-[#06060f]">
+            <img
+              src={art.image_url || FALLBACK_IMG}
+              alt=""
+              aria-hidden="true"
+              loading="lazy"
+              className="absolute inset-0 w-full h-full object-cover opacity-40 blur-2xl scale-125 pointer-events-none"
+            />
+            <img
+              src={art.image_url || FALLBACK_IMG}
+              alt={stripFormatting(title)}
+              loading="lazy"
+              className="relative z-[1] w-full h-full object-contain pt-10 pb-8 px-2 group-hover:scale-105 transition-transform duration-600"
+            />
+            <div className="absolute inset-x-0 bottom-0 h-16 z-[2] bg-gradient-to-t from-[#0d0d1a] to-transparent pointer-events-none" />
+            <div className="absolute bottom-2.5 left-4 z-10 flex items-center gap-2">
               {art.view_count !== undefined && (
-                <span className="flex items-center gap-1 bg-black/70 backdrop-blur-sm px-2 py-1 rounded-full text-white/70 text-[10px]">
+                <span className="flex items-center gap-1 bg-black/75 backdrop-blur-sm px-2 py-1 rounded-full text-white/80 text-[10px]">
                   <Eye size={9} />{art.view_count}
                 </span>
               )}
               {art.reading_time && (
-                <span className="flex items-center gap-1 bg-black/70 backdrop-blur-sm px-2 py-1 rounded-full text-white/70 text-[10px]">
+                <span className="flex items-center gap-1 bg-black/75 backdrop-blur-sm px-2 py-1 rounded-full text-white/80 text-[10px]">
                   <Clock size={9} />{art.reading_time} min
                 </span>
               )}
@@ -675,9 +699,11 @@ const EventCard = memo(({ event, index, lang, linkedArticles }: {
           )}
         </div>
         {event.image_url && (
-          <div className="flex-shrink-0 w-20 h-20 self-center ml-3 rounded-xl overflow-hidden border border-white/[0.06]">
+          <div className="relative flex-shrink-0 w-20 h-20 self-center ml-3 rounded-xl overflow-hidden bg-[#06060f] border border-white/[0.06]">
+            <img src={event.image_url} alt="" aria-hidden="true" loading="lazy"
+              className="absolute inset-0 w-full h-full object-cover opacity-35 blur-md scale-125 pointer-events-none" />
             <img src={event.image_url} alt="" loading="lazy"
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-400" />
+              className="relative z-[1] w-full h-full object-contain p-0.5 group-hover:scale-105 transition-transform duration-400" />
           </div>
         )}
         <div className="flex-1 min-w-0 p-4">
@@ -1267,11 +1293,17 @@ function DropdownSearch({ searchTerm, lang, onSelect, articles }: DropdownSearch
                 onClick={onSelect}
                 className="flex items-center gap-3 p-3 hover:bg-white/[0.05] transition-colors group border-b border-white/[0.03]"
               >
-                <div className="flex-shrink-0 w-10 h-10 rounded-lg overflow-hidden bg-white/5">
+                <div className="relative flex-shrink-0 w-10 h-10 rounded-lg overflow-hidden bg-[#06060f]">
                   <img
                     src={article.image_url || FALLBACK_IMG}
                     alt=""
-                    className="w-full h-full object-cover"
+                    aria-hidden="true"
+                    className="absolute inset-0 w-full h-full object-cover opacity-35 blur-sm scale-125 pointer-events-none"
+                  />
+                  <img
+                    src={article.image_url || FALLBACK_IMG}
+                    alt=""
+                    className="relative z-[1] w-full h-full object-contain"
                   />
                 </div>
                 <div className="flex-1 min-w-0">
@@ -1341,11 +1373,17 @@ function DropdownSearch({ searchTerm, lang, onSelect, articles }: DropdownSearch
                 className="flex items-center gap-3 p-3 hover:bg-white/[0.05] transition-colors group border-b border-white/[0.03] last:border-0"
               >
                 {result.thumbnail?.source ? (
-                  <div className="flex-shrink-0 w-10 h-10 rounded-lg overflow-hidden">
+                  <div className="relative flex-shrink-0 w-10 h-10 rounded-lg overflow-hidden bg-[#06060f]">
                     <img
                       src={result.thumbnail.source}
                       alt=""
-                      className="w-full h-full object-cover"
+                      aria-hidden="true"
+                      className="absolute inset-0 w-full h-full object-cover opacity-35 blur-sm scale-125 pointer-events-none"
+                    />
+                    <img
+                      src={result.thumbnail.source}
+                      alt=""
+                      className="relative z-[1] w-full h-full object-contain"
                     />
                   </div>
                 ) : (
