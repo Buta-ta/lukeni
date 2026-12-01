@@ -570,9 +570,14 @@ const SearchDropdown = ({
                 return (
                   <Link key={`${result.type}-${result.id}`} href={href} onClick={onClose}
                     className="flex items-start gap-3 px-4 py-3.5 hover:bg-[#D4AF37]/10 transition-colors group border-b border-white/[0.03]">
-                    <div className="w-10 h-10 rounded-lg overflow-hidden bg-white/5 flex-shrink-0 border border-white/10">
+                    <div className="relative w-10 h-10 rounded-lg overflow-hidden bg-[#06060f] flex-shrink-0 border border-white/10">
                       {result.image_url
-                        ? <img src={result.image_url} alt="" className="w-full h-full object-cover" />
+                        ? (
+                          <>
+                            <img src={result.image_url} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover opacity-35 blur-sm scale-125 pointer-events-none" />
+                            <img src={result.image_url} alt="" className="relative z-[1] w-full h-full object-contain" />
+                          </>
+                        )
                         : <div className="w-full h-full flex items-center justify-center">
                           {result.type === 'article' ? <BookOpen size={14} className="text-[#D4AF37]" /> : <span className="text-[#D4AF37] text-xs">★</span>}
                         </div>}
@@ -665,9 +670,14 @@ const SearchDropdown = ({
               {wikiResults.map((w) => (
                 <Link key={`wiki-${w.pageid}`} href={`/encyclopedie/wiki/${w.pageid}?lang=${lang}`} onClick={onClose}
                   className="flex items-center gap-3 px-4 py-3 hover:bg-white/[0.03] transition-colors group border-b border-white/[0.03] last:border-0">
-                  <div className="w-9 h-9 rounded-lg overflow-hidden bg-white/5 flex-shrink-0">
+                  <div className="relative w-9 h-9 rounded-lg overflow-hidden bg-[#06060f] flex-shrink-0">
                     {w.thumbnail?.source
-                      ? <img src={w.thumbnail.source} alt="" className="w-full h-full object-cover" />
+                      ? (
+                        <>
+                          <img src={w.thumbnail.source} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover opacity-35 blur-sm scale-125 pointer-events-none" />
+                          <img src={w.thumbnail.source} alt="" className="relative z-[1] w-full h-full object-contain" />
+                        </>
+                      )
                       : <div className="w-full h-full flex items-center justify-center"><Globe size={14} className="text-gray-700" /></div>}
                   </div>
                   <div className="flex-1 min-w-0">

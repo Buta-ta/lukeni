@@ -43,11 +43,20 @@ const ArchiveItemCard = memo(
       className="flex items-center gap-3 p-3 hover:bg-white/[0.05] transition-colors group border-b border-white/[0.03] last:border-0"
     >
       {item.img && (
-        <div className="flex-shrink-0 w-10 h-10 rounded-lg overflow-hidden bg-white/5">
+        <div className="relative flex-shrink-0 w-10 h-10 rounded-lg overflow-hidden bg-[#06060f]">
           <img
             src={item.img}
             alt=""
-            className="w-full h-full object-cover"
+            aria-hidden="true"
+            className="absolute inset-0 w-full h-full object-cover opacity-35 blur-sm scale-125 pointer-events-none"
+            onError={(e) => {
+              (e.target as HTMLImageElement).style.display = 'none';
+            }}
+          />
+          <img
+            src={item.img}
+            alt=""
+            className="relative z-[1] w-full h-full object-contain"
             onError={(e) => {
               (e.target as HTMLImageElement).style.display = 'none';
             }}

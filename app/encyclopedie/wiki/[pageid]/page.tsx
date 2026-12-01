@@ -413,7 +413,11 @@ const WikiContentRenderer = memo(({ html, catColor }: {
     });
 
     div.querySelectorAll('img').forEach(el => {
-      el.className = 'w-full h-auto max-h-[300px] sm:max-h-[400px] object-contain mx-auto rounded-xl border border-white/10 my-6';
+      el.removeAttribute('width');
+      el.removeAttribute('height');
+      el.style.width = '';
+      el.style.height = '';
+      el.className = 'w-auto max-w-full h-auto max-h-[420px] sm:max-h-[540px] object-contain mx-auto rounded-xl border border-white/10 my-4 block';
       el.setAttribute('loading', 'lazy');
       const src = el.getAttribute('src') || '';
       if (src.startsWith('//')) el.setAttribute('src', `https:${src}`);
@@ -485,9 +489,11 @@ const RelatedWikiCard = memo(({ article, lang, catColor }: {
       <div className="absolute left-0 top-0 bottom-0 w-0.5" style={{ backgroundColor: catColor, opacity: 0.5 }} />
       <div className="flex gap-3 p-4 pl-5">
         {article.thumbnail?.source && (
-          <div className="flex-shrink-0 w-14 h-14 rounded-xl overflow-hidden">
+          <div className="relative flex-shrink-0 w-14 h-14 rounded-xl overflow-hidden bg-[#06060f] border border-white/[0.06]">
+            <img src={article.thumbnail.source} alt="" aria-hidden="true" loading="lazy"
+              className="absolute inset-0 w-full h-full object-cover opacity-35 blur-md scale-125 pointer-events-none" />
             <img src={article.thumbnail.source} alt="" loading="lazy"
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+              className="relative z-[1] w-full h-full object-contain p-0.5 group-hover:scale-105 transition-transform duration-300" />
           </div>
         )}
         <div className="flex-1 min-w-0">
@@ -872,81 +878,95 @@ export default function WikiArticlePage() {
 
         {/* ── Hero image ── */}
         {heroImage && (
-          <div ref={heroRef} className="relative h-[45vh] md:h-[60vh] overflow-hidden">
-            <img src={heroImage} alt={article.title} loading="eager"
-              className="absolute inset-0 w-full h-full object-cover"
-              style={{ transform: `translateY(${heroY}) scale(1.1)` }} />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#020111] via-[#020111]/50 to-transparent" />
-            <div className="absolute inset-0 bg-gradient-to-r from-[#020111]/30 via-transparent to-[#020111]/30" />
+          <div ref={heroRef} className="relative w-full overflow-hidden bg-[#020111]">
+            <img
+              src={heroImage}
+              alt=""
+              aria-hidden="true"
+              className="absolute inset-0 w-full h-full object-cover opacity-40 blur-3xl scale-125 pointer-events-none"
+              style={{ transform: `translateY(${heroY})` }}
+            />
+            <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-[#020111] pointer-events-none" />
 
-            {/* Badge top left */}
-            <div className="absolute top-6 left-6">
-              <span className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold backdrop-blur-sm"
-                style={{ backgroundColor: `${catColor}25`, color: catColor, border: `1px solid ${catColor}40` }}>
-                <Globe size={10} />
-                Wikipedia × Lukeni
-              </span>
-            </div>
+            <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-4">
+              {/* Barre supérieure : Badge Wikipedia à gauche, actions à droite */}
+              <div className="flex flex-wrap items-start justify-between gap-3 mb-3 sm:mb-4">
+                <span
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold backdrop-blur-sm"
+                  style={{ backgroundColor: `${catColor}25`, color: catColor, border: `1px solid ${catColor}40` }}
+                >
+                  <Globe size={10} />
+                  Wikipedia × Lukeni
+                </span>
 
-            {/* ✅ Boutons verticaux top right - VERSION UNIQUE */}
-            <motion.div
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: 0.4 }}
-              className="absolute top-6 right-6 z-20 flex flex-col gap-2"
-            >
-              <ShareButton title={article.title} lang={lang} />
+                <motion.div
+                  initial={{ opacity: 0, x: 16 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: 0.25 }}
+                  className="flex flex-wrap items-center gap-2"
+                >
+                  <ShareButton title={article.title} lang={lang} />
 
-              <a
-                href={`https://${lang}.wikipedia.org/?curid=${article.pageid}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-white/[0.06] backdrop-blur-sm border border-white/10 rounded-xl text-gray-400 hover:text-white hover:border-white/20 transition-all text-xs font-bold"
-              >
-                <Globe size={12} />
-                Wiki
-              </a>
+                  <a
+                    href={`https://${lang}.wikipedia.org/?curid=${article.pageid}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-white/[0.06] backdrop-blur-sm border border-white/10 rounded-xl text-gray-300 hover:text-white hover:border-white/20 transition-all text-xs font-bold"
+                  >
+                    <Globe size={12} />
+                    Wiki
+                  </a>
 
-              <button
-                onClick={() => {
-                  const currentUrl = window.location.href;
-                  window.open(
-                    `https://translate.google.com/translate?sl=auto&tl=fr&u=${encodeURIComponent(currentUrl)}`,
-                    '_blank',
-                    'noopener,noreferrer'
-                  );
-                }}
-                className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-white/[0.06] backdrop-blur-sm border border-white/10 rounded-xl text-gray-400 hover:text-white hover:border-white/20 transition-all text-xs font-bold"
-                title="Traduire en français"
-              >
-                🌐 Traduire
-              </button>
+                  <button
+                    onClick={() => {
+                      const currentUrl = window.location.href;
+                      window.open(
+                        `https://translate.google.com/translate?sl=auto&tl=fr&u=${encodeURIComponent(currentUrl)}`,
+                        '_blank',
+                        'noopener,noreferrer'
+                      );
+                    }}
+                    className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-white/[0.06] backdrop-blur-sm border border-white/10 rounded-xl text-gray-300 hover:text-white hover:border-white/20 transition-all text-xs font-bold"
+                    title="Traduire en français"
+                  >
+                    🌐 Traduire
+                  </button>
 
-              {/* ✅ BOUTON DICT */}
-              
+                  <FavoriteButton
+                    itemType="wiki"
+                    itemId={article.pageid.toString()}
+                    size={16}
+                  />
+                </motion.div>
+              </div>
 
-              <FavoriteButton
-                itemType="wiki"
-                itemId={article.pageid.toString()}
-                size={16}
-              />
-            </motion.div>
+              {/* Cadre vitrine : photo Wikipedia visible en entier */}
+              <div className="relative w-full flex items-center justify-center rounded-2xl border border-white/10 bg-black/35 backdrop-blur-sm p-3 sm:p-5 shadow-2xl overflow-hidden">
+                <img
+                  src={heroImage}
+                  alt={article.title}
+                  loading="eager"
+                  className="block w-auto max-w-full max-h-[58vh] md:max-h-[68vh] object-contain rounded-xl"
+                  style={{ filter: 'drop-shadow(0 15px 30px rgba(0,0,0,0.65))' }}
+                />
+              </div>
 
-            {/* Titre en bas */}
-            <div className="absolute bottom-0 left-0 right-0 p-6 md:p-10">
-              <div className="max-w-4xl mx-auto">
-                <div className="flex items-center gap-2 mb-4">
-                  <span className="flex items-center gap-1.5 bg-[#D4AF37] px-2.5 py-1 rounded-full">
-                    <CaurisIcon className="w-3 h-3 text-black" />
-                    <span className="text-[9px] font-bold text-black tracking-[0.2em] uppercase">Lukeni</span>
-                  </span>
+              {/* Titre sous l'image */}
+              <div className="pt-6 sm:pt-8 pb-2">
+                <div className="max-w-4xl">
+                  <div className="flex items-center gap-2 mb-3">
+                    <span className="flex items-center gap-1.5 bg-[#D4AF37] px-2.5 py-1 rounded-full">
+                      <CaurisIcon className="w-3 h-3 text-black" />
+                      <span className="text-[9px] font-bold text-black tracking-[0.2em] uppercase">Lukeni</span>
+                    </span>
+                  </div>
+                  <h1 className="text-3xl md:text-5xl font-serif font-bold text-white leading-tight drop-shadow-[0_2px_20px_rgba(0,0,0,0.8)]">
+                    {article.title}
+                  </h1>
+                  {article.description && (
+                    <p className="mt-2 text-gray-400 text-sm">{article.description}</p>
+                  )}
                 </div>
-                <h1 className="text-3xl md:text-5xl font-serif font-bold text-white leading-tight drop-shadow-[0_2px_20px_rgba(0,0,0,0.8)]">
-                  {article.title}
-                </h1>
-                {article.description && (
-                  <p className="mt-2 text-gray-400 text-sm">{article.description}</p>
-                )}
               </div>
             </div>
           </div>
